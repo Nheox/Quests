@@ -118,7 +118,8 @@ palette, due dates, repetition, reminders, tray presence, `.ics` and Markdown
 export, hierarchy and the Plan tree, scratchpad with promotion, search, bulk
 operations, undo, reward points, rewards with escalating cost, inventory, stats,
 radar and trend charts, the fear log, the suggester, compaction, `.deb`
-packaging. The interface is English only; Spanish shipped in 0.4 and was
+packaging, the shop and its consumables, the tray menu, the manual panel,
+window memory and Open at login. The interface is English only; Spanish shipped in 0.4 and was
 dropped.
 
 Not built:

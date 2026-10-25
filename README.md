@@ -33,7 +33,8 @@ implemented: the event log and projection, quest CRUD with the three ratings,
 complete/fail/reopen, skills and derived levels, all the views and sorts,
 hierarchy, repetition, reminders, the `.ics` calendar feed, quick capture and
 quick-add parsing, the command palette, undo, rewards and inventory, and the
-insight screens including the fear log. See
+insight screens including the fear log, the shop, and a manual on `F1`
+([docs/MANUAL.md](docs/MANUAL.md)). See
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#what-is-and-is-not-built) for what is
 not built yet.
 
@@ -64,7 +65,7 @@ Signing and notarisation are not yet configured; see
 
 ```sh
 ./gradlew :composeApp:run     # run it
-./gradlew :composeApp:desktopTest    # 193 tests
+./gradlew :composeApp:desktopTest    # 321 tests
 ```
 
 Requires JDK 21.

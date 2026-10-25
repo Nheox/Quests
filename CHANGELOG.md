@@ -1,5 +1,65 @@
 # Changelog
 
+## Unreleased — the interface pass
+
+### The sidebar
+
+- Five quest lists that each answer one question, replacing eight that
+  overlapped: **Today** (with anything late under its own red *Overdue*
+  heading), **Upcoming**, **All** (as a list or a tree, the tree being the old
+  Plan), **Reminders** and **Logbook** (completed or failed).
+- A card at the top with today's progress ring, energy and the purse; clicking
+  it opens Standing.
+- **Projects**: every quest with sub-quests, with how far along it is.
+- The strongest skills under **Skills**, with their level; clicking one shows
+  only its quests.
+- **Rewards**, **Shop** and **Inventory** as three separate entries.
+- Profile, Settings and the manual at the foot of the sidebar. The app name
+  and the device line are gone.
+
+### Quests
+
+- The row's hover button **deletes** (with Undo) instead of failing. Failing
+  is in the quest's pane and on `X`, where it cannot be clicked by accident.
+- Delete no longer asks first; it can be undone. Deleting several quests takes
+  their sub-quests with them.
+- New quests open with **every setting shown** — difficulty, fear, urgency,
+  day, estimate, skills — and nothing is written until *Create*. **Add
+  sub-quest** opens the same pane, so it can no longer pile up empty children.
+- The quest pane's actions: a toolbar (sub-quest, worked on, duplicate), a
+  **•••** menu for the rest with Delete set apart, and only Complete and Fail
+  at the bottom.
+
+### Everywhere
+
+- The floating **+** is on every screen that can add something, and adds what
+  that screen holds: a quest, a skill, a reward, an item, a note.
+- Every icon button names itself and its shortcut after a moment's hover, or
+  when reached with the keyboard; shortcuts show as `⌘`/`⇧` glyphs on a Mac.
+- Prices in points wear the points' coin, not the XP spark.
+
+### New screens
+
+- **Shop**: Coffee (energy +20 for two hours), Point booster (double points
+  for two hours, never XP) and Fresh draw (three new suggestions). Bought items
+  wait in the inventory until used.
+- **Profile**: name, overall level, and the record so far.
+- **Manual** on `F1`: `docs/MANUAL.md`, bundled with the app, searchable,
+  beside whatever is open. It replaces the Help screen and its tables.
+
+### Desktop
+
+- The main window fills the screen's usable area on first launch, then
+  reopens at the size and place it was left.
+- The tray uses the white "Q" mark, as a template image on macOS so the menu
+  bar tints it. Its menu shows today's progress, energy and points, the next
+  three quests for the energy left (each can be completed from the menu),
+  anything overdue, and New Quest, What now? and Open.
+- Minimising on macOS keeps the window's thumbnail in the Dock instead of
+  covering it with the app icon.
+- **Open at login** in Settings: a LaunchAgent on macOS, an autostart entry on
+  Linux.
+
 ## 0.1.0 — unreleased
 
 First working build. Milestones M1 through M5 of
