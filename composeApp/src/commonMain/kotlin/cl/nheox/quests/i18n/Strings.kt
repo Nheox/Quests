@@ -469,6 +469,14 @@ public interface Strings {
     public fun energyBand(value: EnergyBand): String
     public fun launchView(value: LaunchView): String
     public fun suggestionReason(value: SuggestionReason): String
+    public fun deletedDetail(title: String, count: Int): String
+    public val newSubQuest: String
+    public fun underParent(title: String): String
+    public val subQuestPlaceholder: String
+    public val inAWeek: String
+    public val actionCreateSubQuest: String
+    public val actionMore: String
+    public val messageMarkedWorked: String
 }
 
 public object Translations {

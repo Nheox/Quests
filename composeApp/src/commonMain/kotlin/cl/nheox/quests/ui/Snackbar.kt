@@ -69,7 +69,7 @@ public fun UndoBar(
         val (glyph, label, detail) = when (action) {
             is Undoable.Completed -> Triple(Glyph.CHECK, text.messageQuestCompleted, action.title)
             is Undoable.Failed -> Triple(Glyph.CROSS, text.messageQuestFailed, action.title)
-            is Undoable.Deleted -> Triple(Glyph.TRASH, text.messageQuestDeleted, action.title)
+            is Undoable.Deleted -> Triple(Glyph.TRASH, text.messageQuestDeleted, text.deletedDetail(action.title, action.questIds.size))
             is Undoable.Claimed -> Triple(Glyph.GIFT, text.messageRewardClaimed, action.name)
             is Undoable.Moved -> Triple(Glyph.TREE, text.questsMoved(action.moves.size), text.movedDetail(action.parentTitle))
         }

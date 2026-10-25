@@ -4,6 +4,7 @@ import cl.nheox.quests.domain.RepeatUnit
 import cl.nheox.quests.domain.Repetition
 import cl.nheox.quests.domain.QuickAdd
 import cl.nheox.quests.ui.components.PickerPopup
+import cl.nheox.quests.ui.components.MenuButton
 import cl.nheox.quests.ui.components.PickerPanel
 import cl.nheox.quests.ui.components.PickerOption
 import androidx.compose.foundation.border
@@ -87,6 +88,7 @@ import cl.nheox.quests.ui.theme.theme
 public fun QuestEditorPane(
     app: AppState,
     state: QuestsState,
+    actions: cl.nheox.quests.ui.AppActions,
     modifier: Modifier = Modifier,
 ) {
     val text = strings
@@ -107,7 +109,7 @@ public fun QuestEditorPane(
             return@Column
         }
 
-        EditorHeader(app, state, quest)
+        EditorHeader(app, state, quest, actions)
         HLine()
 
         Column(
@@ -206,7 +208,7 @@ public fun QuestEditorPane(
         }
 
         HLine()
-        EditorActions(app, state, quest)
+        EditorActions(app, quest)
     }
 }
 
@@ -226,21 +228,48 @@ private fun FieldSection(title: String) {
 }
 
 @Composable
-private fun EditorHeader(app: AppState, state: QuestsState, quest: Quest) {
+private fun EditorHeader(app: AppState, state: QuestsState, quest: Quest, actions: cl.nheox.quests.ui.AppActions) {
     val text = strings
     Row(
-        Modifier.fillMaxWidth().height(Space.toolbarHeight).padding(horizontal = Space.md),
+        Modifier.fillMaxWidth().height(Space.toolbarHeight).padding(start = Space.md, end = Space.sm),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.sm),
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
         XpPill(quest.projectedXp())
         Pill(text.pointsAmount(quest.projectedPoints()), color = theme.accent, leading = Glyph.COIN)
         Spacer(Modifier.weight(1f))
-        val parent = state.quest(quest.parentId)
-        if (parent != null) {
-            IconAction(Glyph.ARROW_UP, text.actionPromote, onClick = { app.store.promoteToTopLevel(quest.id) })
+        // The frequent actions as a quiet row of icons, each naming itself
+        // and its key on hover; the rest in the menu beside them.
+        if (quest.isOpen) {
+            IconAction(Glyph.TREE, text.actionAddSubQuest, onClick = { app.openSubQuest(quest) })
+            IconAction(Glyph.CLOCK, text.actionMarkWorked, shortcut = "G", onClick = {
+                app.store.markWorked(quest.id)
+                app.notify(text.messageMarkedWorked)
+            })
         }
-        IconAction(Glyph.CROSS, text.actionClose, onClick = { app.selectedId = null })
+        IconAction(Glyph.COPY, text.actionDuplicate, shortcut = "D", onClick = {
+            app.store.duplicateQuest(quest.id)?.let { app.selectedId = it }
+        })
+        MenuButton(Glyph.DOTS, text.actionMore) {
+            Item(text.actionShowInPlan, Glyph.TREE, "Shift+P") { app.showInPlan(quest.id, state) }
+            Item(text.actionMoveUnder, Glyph.ARROW_DOWN, "Shift+M") {
+                app.overlay = cl.nheox.quests.ui.Overlay.MoveUnder(listOf(quest.id))
+            }
+            if (state.quest(quest.parentId) != null) {
+                Item(text.actionPromote, Glyph.ARROW_UP, "P") { app.store.promoteToTopLevel(quest.id) }
+            }
+            if (quest.isOpen) {
+                Separator()
+                Item(text.actionPinToTop, Glyph.PIN, "[") { app.store.pinToTop(quest.id) }
+                Item(text.actionPinToBottom, Glyph.PIN, "]") { app.store.pinToBottom(quest.id) }
+                if (quest.pin != Pin.NONE) Item(text.actionClearPin, null, "\\") { app.store.clearPin(quest.id) }
+            }
+            Separator()
+            Item(text.actionShareAsText, Glyph.COPY, "S") { actions.copyQuestAsText(quest.id) }
+            Separator()
+            Item(text.actionDelete, Glyph.TRASH, "Del", danger = true) { app.delete(listOf(quest.id)) }
+        }
+        IconAction(Glyph.CROSS, text.actionClose, shortcut = "Esc", onClick = { app.selectedId = null })
     }
 }
 
@@ -738,60 +767,42 @@ private fun RepeatField(app: AppState, quest: Quest) {
     }
 }
 
+/**
+ * The two verdicts, and nothing else: the end of a quest is the one decision
+ * the pane exists for, so it gets the bottom edge to itself. Everything else
+ * lives in the header's toolbar and menu.
+ */
 @Composable
-private fun EditorActions(app: AppState, state: QuestsState, quest: Quest) {
+private fun EditorActions(app: AppState, quest: Quest) {
     val text = strings
-    Column(Modifier.fillMaxWidth().padding(Space.md)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-            if (quest.isOpen) {
-                QuestButton(text.actionComplete, primary = true, glyph = Glyph.CHECK, onClick = {
-                    app.store.completeQuest(quest.id)
-                })
-                QuestButton(text.actionFail, glyph = Glyph.CROSS, onClick = { app.store.failQuest(quest.id) })
-            } else {
-                QuestButton(text.actionReopen, primary = true, glyph = Glyph.UNDO, onClick = {
-                    app.store.reopenQuest(quest.id)
-                })
-            }
-        }
-        Spacer(Modifier.height(Space.xs))
-        // Wrapping, not a Row: three labelled buttons already fill the pane, and
-        // a longer label — or a translation, should one arrive — would clip the
-        // last button off the edge in a fixed row.
-        androidx.compose.foundation.layout.FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(Space.xs),
-            verticalArrangement = Arrangement.spacedBy(Space.xs),
-        ) {
-            QuestButton(text.actionAddSubQuest, compact = true, glyph = Glyph.TREE, onClick = {
-                val id = app.store.createQuest(
-                    QuestDraft(
-                        title = "",
-                        parentId = quest.id,
-                        difficulty = quest.difficulty,
-                        skillIds = quest.skillIds,
-                    ),
-                )
-                app.selectedId = id
-            })
-            QuestButton(text.actionDuplicate, compact = true, glyph = Glyph.COPY, onClick = {
-                app.store.duplicateQuest(quest.id)?.let { app.selectedId = it }
-            })
-            QuestButton(text.actionMarkWorked, compact = true, glyph = Glyph.CLOCK, onClick = {
-                app.store.markWorked(quest.id)
-            })
-        }
-        Spacer(Modifier.height(Space.xs))
-        QuestButton(text.actionDelete, compact = true, danger = true, glyph = Glyph.TRASH, onClick = {
-            app.overlay = cl.nheox.quests.ui.Overlay.ConfirmDelete(listOf(quest.id), quest.title)
-        })
-
-        val children = state.children(quest.id)
-        if (children.isNotEmpty()) {
-            Spacer(Modifier.height(Space.sm))
-            Text(
-                text.countSubQuests(children.size),
-                style = MaterialTheme.typography.bodySmall,
-                color = theme.textFaint,
+    Row(
+        Modifier.fillMaxWidth().padding(Space.md),
+        horizontalArrangement = Arrangement.spacedBy(Space.sm),
+    ) {
+        if (quest.isOpen) {
+            QuestButton(
+                text.actionComplete,
+                primary = true,
+                glyph = Glyph.CHECK,
+                shortcut = "Space",
+                modifier = Modifier.weight(1f),
+                onClick = { app.store.completeQuest(quest.id) },
+            )
+            QuestButton(
+                text.actionFail,
+                glyph = Glyph.CROSS,
+                shortcut = "X",
+                modifier = Modifier.weight(1f),
+                onClick = { app.store.failQuest(quest.id) },
+            )
+        } else {
+            QuestButton(
+                text.actionReopen,
+                primary = true,
+                glyph = Glyph.UNDO,
+                shortcut = "O",
+                modifier = Modifier.weight(1f),
+                onClick = { app.store.reopenQuest(quest.id) },
             )
         }
     }

@@ -128,9 +128,9 @@ public fun QuestsApp(
                 if (app.route is Route.Quests && (app.quickAddOpen || app.selectedId != null)) {
                     VLine()
                     if (app.quickAddOpen) {
-                        NewQuestPane(app, onCreate = actions.quickAdd)
+                        NewQuestPane(app, state)
                     } else {
-                        QuestEditorPane(app, state)
+                        QuestEditorPane(app, state, actions)
                     }
                 }
             }
@@ -152,7 +152,6 @@ public fun QuestsApp(
                 is Overlay.Reschedule -> RescheduleOverlay(app, state, overlay.questIds)
                 is Overlay.SkillPicker -> SkillPickerOverlay(app, state, overlay.questIds)
                 is Overlay.MoveUnder -> MoveUnderOverlay(app, state, overlay.questIds)
-                is Overlay.ConfirmDelete -> ConfirmDeleteOverlay(app, state, overlay.questIds, overlay.title)
             }
         }
 

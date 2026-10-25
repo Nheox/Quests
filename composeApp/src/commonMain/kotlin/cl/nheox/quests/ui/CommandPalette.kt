@@ -155,7 +155,7 @@ public fun commands(
             targets.forEach { app.store.reschedule(it, null) }
         }
         out += Command(text.actionDelete, Glyph.TRASH, "Del", text.sectionQuests) {
-            app.overlay = Overlay.ConfirmDelete(targets, state.quests[targets.first()]?.title.orEmpty())
+            app.delete(targets)
         }
     }
 

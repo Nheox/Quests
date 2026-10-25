@@ -68,7 +68,7 @@ public fun QuestRow(
     onClick: () -> Unit,
     onToggleMark: () -> Unit,
     onComplete: () -> Unit,
-    onFail: () -> Unit,
+    onDelete: () -> Unit,
     modifier: Modifier = Modifier,
     childCount: Int = 0,
     indent: Int = 0,
@@ -160,18 +160,18 @@ public fun QuestRow(
             if (quest.reminders.isNotEmpty()) QuestIcon(Glyph.BELL, size = 12.dp, tint = theme.textFaint)
             FearBadge(quest.fear)
             DifficultyBadge(quest.difficulty)
-            // The payout keeps its place while the fail action fades in over
-            // it, so the slot is always the pill's own width and the trailing
-            // edge never moves as the pointer crosses the row (DESIGN §2).
-            // Hover reveals the fail action rather than keeping it on every
-            // row: failing is deliberate, and a row with two destructive
-            // buttons on it invites the wrong one.
-            val failing = hovered && quest.isOpen
-            val payout by animateFloatAsState(if (failing) 0f else 1f, Motion.tween(Motion.SHORT))
+            // The payout keeps its place while the delete action fades in
+            // over it, so the slot is always the pill's own width and the
+            // trailing edge never moves as the pointer crosses the row
+            // (DESIGN §2). The row offers delete, not fail: a row's remove
+            // button is for clearing something away, finished or not, and it
+            // has Undo. Failing is a verdict on the quest, kept for the detail
+            // pane and its key, where it cannot be clicked by accident.
+            val payout by animateFloatAsState(if (hovered) 0f else 1f, Motion.tween(Motion.SHORT))
             Box(contentAlignment = Alignment.CenterEnd) {
                 XpPill(quest.projectedXp(), Modifier.alpha(payout))
-                if (failing) {
-                    IconAction(Glyph.CROSS, text.actionFail, size = 24.dp, tint = theme.danger, onClick = onFail)
+                if (hovered) {
+                    IconAction(Glyph.TRASH, text.actionDelete, size = 24.dp, tint = theme.danger, onClick = onDelete)
                 }
             }
             // A pin places an open quest; on a finished one, in a history list

@@ -3,6 +3,8 @@ package cl.nheox.quests.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -26,35 +28,51 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import cl.nheox.quests.domain.Difficulty
+import cl.nheox.quests.domain.Fear
 import cl.nheox.quests.domain.QuickAdd
+import cl.nheox.quests.domain.Urgency
+import cl.nheox.quests.projection.QuestsState
 import cl.nheox.quests.ui.AppState
+import cl.nheox.quests.ui.components.ChoiceChip
 import cl.nheox.quests.ui.components.HLine
 import cl.nheox.quests.ui.components.IconAction
-import cl.nheox.quests.ui.components.LabelledField
 import cl.nheox.quests.ui.components.QuestButton
 import cl.nheox.quests.ui.components.QuestTextField
+import cl.nheox.quests.ui.components.SegmentedSelector
 import cl.nheox.quests.ui.theme.Glyph
+import cl.nheox.quests.ui.theme.Palette
+import cl.nheox.quests.ui.theme.QuestIcon
 import cl.nheox.quests.ui.theme.Radii
 import cl.nheox.quests.ui.theme.Space
 import cl.nheox.quests.ui.theme.strings
 import cl.nheox.quests.ui.theme.theme
+import java.time.LocalDate
 
 /**
- * A new quest, in the detail column where it will be edited once it exists.
+ * A new quest, set up in full before it exists.
  *
- * Only the title is asked for, because a quest is worth having the moment it
- * has a name: Enter creates it and this pane becomes its editor, with every
- * other field there to set or to leave. The title understands the quick-add
- * syntax, so "call the lab tomorrow 10am ~15m" fills in three fields on the
- * way, and what it understood is shown before Enter is pressed.
+ * Every setting is here from the first moment — difficulty, fear, urgency,
+ * skills, the day, the estimate — so a quest is written once, finished,
+ * rather than created half-made and then edited. Nothing is written until
+ * Create (or Enter in the title): a pane closed with Escape, or by clicking
+ * the "+" again, leaves nothing behind in the log.
  *
- * Nothing is written until Enter: a pane closed with Escape leaves no
- * half-made quest behind in the log.
+ * The same pane starts a sub-quest, with its parent named at the top, so
+ * "Add sub-quest" can never leave an empty child under a quest.
+ *
+ * The title still understands the quick-add syntax, and anything it sets
+ * overrides the controls below — the controls are the defaults, the title
+ * is what was actually said.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 public fun NewQuestPane(
     app: AppState,
-    onCreate: (String) -> Unit,
+    state: QuestsState,
     modifier: Modifier = Modifier,
 ) {
     val text = strings
@@ -62,10 +80,10 @@ public fun NewQuestPane(
     val focus = remember { FocusRequester() }
     var showSyntax by remember { mutableStateOf(false) }
     val line = app.quickAddText
-    val ready = QuickAdd.parse(line, today).title.isNotBlank()
-    fun create() {
-        if (ready) onCreate(line)
-    }
+    val parsed = remember(line, today) { QuickAdd.parse(line, today) }
+    val ready = parsed.title.isNotBlank()
+    val draft = app.draft
+    val parent = state.quest(draft.parentId)
 
     Column(
         modifier
@@ -78,9 +96,13 @@ public fun NewQuestPane(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.sm),
         ) {
-            Text(text.actionNewQuest, style = MaterialTheme.typography.titleMedium, color = theme.text)
+            Text(
+                if (parent == null) text.actionNewQuest else text.newSubQuest,
+                style = MaterialTheme.typography.titleMedium,
+                color = theme.text,
+            )
             Spacer(Modifier.weight(1f))
-            IconAction(Glyph.CROSS, text.actionClose, onClick = { app.closeQuickAdd() })
+            IconAction(Glyph.CROSS, text.actionCancel, shortcut = "Esc", onClick = { app.closeQuickAdd() })
         }
         HLine()
 
@@ -89,44 +111,143 @@ public fun NewQuestPane(
                 .fillMaxWidth()
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(Space.md),
+                .padding(horizontal = Space.md),
         ) {
-            LabelledField(text.fieldTitle) {
-                QuestTextField(
-                    value = line,
-                    onValueChange = { app.quickAddText = it },
-                    placeholder = text.messageQuickAddPlaceholder,
-                    onFocusChange = { app.typing = it },
-                    onImeAction = ::create,
-                    modifier = Modifier.focusRequester(focus),
-                )
-            }
-            if (line.isNotBlank()) {
-                QuickAddPreview(line, today)
-                Spacer(Modifier.height(Space.sm))
-            }
-            // The list's own day, which an undated quest takes so that it
-            // lands in the list it was added from rather than out of sight.
-            val parsedDue = QuickAdd.parse(line, today).dueDate
-            app.defaultDueDate()?.takeIf { parsedDue == null }?.let { due ->
-                Text(text.newQuestDefaultDue(due, today), style = MaterialTheme.typography.bodySmall, color = theme.textMuted)
-                Spacer(Modifier.height(Space.sm))
+            if (parent != null) {
+                Spacer(Modifier.height(Space.md))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(theme.card, RoundedCornerShape(Radii.md))
+                        .padding(horizontal = Space.sm, vertical = Space.xs + 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                ) {
+                    QuestIcon(Glyph.TREE, size = 13.dp, tint = theme.textFaint)
+                    Text(
+                        text.underParent(parent.title),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = theme.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
-                QuestButton(text.actionCreateQuest, primary = true, enabled = ready, onClick = ::create)
-                QuestButton(text.actionCancel, onClick = { app.closeQuickAdd() })
+            Section(text.fieldTitle)
+            QuestTextField(
+                value = line,
+                onValueChange = { app.quickAddText = it },
+                placeholder = if (parent == null) text.messageQuickAddPlaceholder else text.subQuestPlaceholder,
+                onFocusChange = { app.typing = it },
+                onImeAction = { app.submitDraft() },
+                textStyle = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.focusRequester(focus),
+            )
+            if (line.isNotBlank()) {
+                Spacer(Modifier.height(Space.sm))
+                QuickAddPreview(line, today)
+            }
+
+            Section(text.fieldNotes)
+            QuestTextField(
+                value = draft.notes,
+                onValueChange = { app.draft = app.draft.copy(notes = it) },
+                singleLine = false,
+                minLines = 2,
+                placeholder = text.fieldOptional,
+                onFocusChange = { app.typing = it },
+            )
+
+            Section(text.fieldDifficulty)
+            SegmentedSelector(
+                options = Difficulty.entries,
+                selected = parsed.difficulty ?: draft.difficulty,
+                onSelect = { app.draft = app.draft.copy(difficulty = it) },
+                label = { it.index.plus(1).toString() },
+                tint = { Palette.of(it) },
+                compact = true,
+            )
+            Text(
+                text.difficulty(parsed.difficulty ?: draft.difficulty),
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.of(parsed.difficulty ?: draft.difficulty),
+                modifier = Modifier.padding(top = Space.xs),
+            )
+
+            Section(text.fieldFear)
+            SegmentedSelector(
+                options = Fear.entries,
+                selected = parsed.fear ?: draft.fear,
+                onSelect = { app.draft = app.draft.copy(fear = it) },
+                label = { text.fear(it) },
+                tint = { Palette.of(it) },
+                compact = true,
+            )
+
+            Section(text.fieldUrgency)
+            SegmentedSelector(
+                options = Urgency.entries,
+                selected = parsed.urgency ?: draft.urgency,
+                onSelect = { app.draft = app.draft.copy(urgency = it) },
+                label = { text.urgency(it) },
+                tint = { Palette.of(it) },
+                compact = true,
+            )
+
+            Section(text.fieldDueDate)
+            val due = parsed.dueDate ?: draft.dueDate
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                val days: List<Pair<String, LocalDate?>> = listOf(
+                    text.fieldNone to null,
+                    text.navToday to today,
+                    text.navTomorrow to today.plusDays(1),
+                    text.inAWeek to today.plusWeeks(1),
+                )
+                days.forEach { (label, date) ->
+                    ChoiceChip(label, selected = due == date, onClick = { app.draft = app.draft.copy(dueDate = date) })
+                }
+                if (due != null && days.none { it.second == due }) {
+                    ChoiceChip(text.fieldDate(due, today), selected = true, onClick = {})
+                }
+            }
+
+            Section(text.fieldEstimate)
+            val minutes = parsed.estimatedMinutes ?: draft.estimatedMinutes
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                val choices = listOf<Int?>(null, 15, 30, 60, 120)
+                choices.forEach { value ->
+                    ChoiceChip(
+                        value?.let { text.durationShort(it) } ?: text.fieldNone,
+                        selected = minutes == value,
+                        onClick = { app.draft = app.draft.copy(estimatedMinutes = value) },
+                    )
+                }
+                if (minutes != null && minutes !in choices) {
+                    ChoiceChip(text.durationShort(minutes), selected = true, onClick = {})
+                }
+            }
+
+            val skills = state.skills.values.sortedBy { it.name.lowercase() }
+            if (skills.isNotEmpty()) {
+                Section(text.fieldSkills)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    skills.forEach { skill ->
+                        val on = skill.id in draft.skillIds
+                        ChoiceChip(
+                            skill.name,
+                            selected = on,
+                            tint = theme.progression,
+                            onClick = {
+                                val ids = app.draft.skillIds
+                                app.draft = app.draft.copy(skillIds = if (on) ids - skill.id else ids + skill.id)
+                            },
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(Space.xl))
-            Text(text.newQuestTitleHint, style = MaterialTheme.typography.bodySmall, color = theme.textMuted)
-            Spacer(Modifier.height(Space.sm))
-            Text(
-                "write methods tomorrow 3pm #thesis !! ~2h",
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                color = theme.progression,
-            )
-            Spacer(Modifier.height(Space.sm))
             QuestButton(
                 if (showSyntax) text.newQuestHideSyntax else text.newQuestShowSyntax,
                 compact = true,
@@ -142,6 +263,11 @@ public fun NewQuestPane(
                         .padding(Space.md),
                     verticalArrangement = Arrangement.spacedBy(Space.sm),
                 ) {
+                    Text(
+                        "write methods tomorrow 3pm #thesis !! ~2h",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = theme.progression,
+                    )
                     QUICK_ADD_SYNTAX.forEach { (token, meaning) ->
                         Column {
                             Text(
@@ -154,8 +280,38 @@ public fun NewQuestPane(
                     }
                 }
             }
+            Spacer(Modifier.height(Space.xl))
+        }
+
+        // The decision stays in reach however far the settings scroll.
+        HLine()
+        Row(
+            Modifier.fillMaxWidth().padding(Space.md),
+            horizontalArrangement = Arrangement.spacedBy(Space.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            QuestButton(
+                if (parent == null) text.actionCreateQuest else text.actionCreateSubQuest,
+                primary = true,
+                enabled = ready,
+                glyph = Glyph.PLUS,
+                shortcut = "Enter",
+                onClick = { app.submitDraft() },
+            )
+            QuestButton(text.actionCancel, shortcut = "Esc", onClick = { app.closeQuickAdd() })
         }
     }
 
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(draft.parentId) { focus.requestFocus() }
+}
+
+@Composable
+private fun Section(title: String) {
+    Text(
+        title.uppercase(),
+        style = MaterialTheme.typography.labelMedium,
+        color = theme.textFaint,
+        letterSpacing = 1.sp,
+        modifier = Modifier.padding(top = Space.lg, bottom = Space.xs),
+    )
 }

@@ -165,7 +165,7 @@ private fun ListRow(app: AppState, state: QuestsState, quest: Quest, today: Loca
         onComplete = {
             app.store.completeQuest(quest.id)
         },
-        onFail = { app.store.failQuest(quest.id) },
+        onDelete = { app.delete(listOf(quest.id)) },
     )
 }
 
@@ -383,10 +383,7 @@ private fun BulkBar(app: AppState, state: QuestsState) {
             app.overlay = cl.nheox.quests.ui.Overlay.SkillPicker(ids)
         })
         QuestButton(text.actionDelete, compact = true, danger = true, glyph = Glyph.TRASH, onClick = {
-            app.overlay = cl.nheox.quests.ui.Overlay.ConfirmDelete(
-                ids,
-                state.quests[ids.firstOrNull()]?.title.orEmpty(),
-            )
+            app.delete(ids)
         })
         Spacer(Modifier.weight(1f))
         QuestButton(text.actionClearSelection, compact = true, onClick = { app.clearMarks() })

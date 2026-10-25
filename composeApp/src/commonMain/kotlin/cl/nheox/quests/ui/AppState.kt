@@ -12,6 +12,8 @@ import cl.nheox.quests.domain.SortKey
 import cl.nheox.quests.domain.SortOrder
 import cl.nheox.quests.domain.Sorting
 import cl.nheox.quests.domain.Views
+import cl.nheox.quests.domain.QuickAdd
+import cl.nheox.quests.projection.QuestDraft
 import cl.nheox.quests.projection.QuestStore
 import cl.nheox.quests.projection.QuestsState
 import cl.nheox.quests.ui.screens.flatten
@@ -60,8 +62,6 @@ public sealed interface Overlay {
 
     /** "Move under…": a new parent for these quests, chosen in the picker. */
     public data class MoveUnder(val questIds: List<String>) : Overlay
-
-    public data class ConfirmDelete(val questIds: List<String>, val title: String) : Overlay
 }
 
 /**
@@ -100,6 +100,13 @@ public class AppState(
         private set
 
     public var quickAddText: String by mutableStateOf("")
+
+    /**
+     * Everything but the title of the quest being added: the settings the
+     * new-quest pane shows before anything is written. The title line can
+     * still set any of them with the quick-add syntax, and what it sets wins.
+     */
+    public var draft: QuestDraft by mutableStateOf(QuestDraft(title = ""))
 
     /**
      * True while a text field has focus.
@@ -163,7 +170,54 @@ public class AppState(
      */
     public fun openQuickAdd() {
         if (route !is Route.Quests && route != Route.Standing) go(Route.Quests(QuestView.TODAY))
+        if (!quickAddOpen) draft = QuestDraft(title = "", dueDate = defaultDueDate())
         quickAddOpen = true
+    }
+
+    /**
+     * Starts a sub-quest of [parent] in the same pane as a new quest. It
+     * inherits what a part of the parent most likely shares — its skills,
+     * its difficulty and its day — and, like any new quest, is only written
+     * once it has a title. So pressing the button again and again opens the
+     * same empty draft, never a pile of empty sub-quests.
+     */
+    public fun openSubQuest(parent: Quest) {
+        draft = QuestDraft(
+            title = "",
+            parentId = parent.id,
+            difficulty = parent.difficulty,
+            skillIds = parent.skillIds,
+            dueDate = parent.dueDate,
+        )
+        quickAddText = ""
+        quickAddOpen = true
+    }
+
+    /**
+     * Writes the draft as a quest, if the title line leaves a title, and opens
+     * it in the editor. Returns its id, or null when there was nothing to add.
+     */
+    public fun submitDraft(): String? {
+        val parsed = QuickAdd.parse(quickAddText, clock.today())
+        if (parsed.title.isBlank()) return null
+        val base = draft
+        val skillIds = base.skillIds + parsed.skillNames.map { store.findOrCreateSkill(it) }
+        val id = store.createQuest(
+            base.copy(
+                title = parsed.title,
+                difficulty = parsed.difficulty ?: base.difficulty,
+                fear = parsed.fear ?: base.fear,
+                urgency = parsed.urgency ?: base.urgency,
+                estimatedMinutes = parsed.estimatedMinutes ?: base.estimatedMinutes,
+                dueDate = parsed.dueDate ?: base.dueDate,
+                dueTime = parsed.dueTime ?: base.dueTime,
+                repetition = parsed.repetition ?: base.repetition,
+                skillIds = skillIds,
+            ),
+        )
+        closeQuickAdd()
+        selectedId = id
+        return id
     }
 
     /**
@@ -180,6 +234,7 @@ public class AppState(
     public fun closeQuickAdd() {
         quickAddOpen = false
         quickAddText = ""
+        draft = QuestDraft(title = "")
         typing = false
     }
 
@@ -197,6 +252,18 @@ public class AppState(
 
     /** The ids a command should act on: the marked set, or else the cursor. */
     public fun targets(): List<String> = marked.ifEmpty { listOfNotNull(selectedId) }.toList()
+
+    /**
+     * Deletes at once, with Undo in the snackbar rather than a dialog first
+     * (§7.6): deleting is reversible here, so asking "are you sure?" would
+     * only slow down the person who is.
+     */
+    public fun delete(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        store.deleteAll(ids)
+        if (selectedId != null && store.state.value.quests[selectedId] == null) selectedId = null
+        clearMarks()
+    }
 
     public fun notify(text: String) {
         message = text

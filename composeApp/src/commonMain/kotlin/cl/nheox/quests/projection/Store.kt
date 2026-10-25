@@ -420,12 +420,15 @@ public class QuestStore(
 
     public fun failAll(ids: Collection<String>): Unit = ids.forEach(::failQuest)
 
+    /** Deletes each quest with everything under it, as one undoable action. */
     public fun deleteAll(ids: Collection<String>) {
         val now = clock.now()
-        val targets = ids.distinct()
+        val current = _state.value
+        val targets = ids.flatMap { id -> current.branch(id).map { it.id } }.distinct()
         if (targets.isEmpty()) return
-        val title = _state.value.quests[targets.first()]?.title.orEmpty()
-        emitAll(targets.map { Event.QuestDeleted(now, stamp(), device.id, it) })
+        val title = current.quests[ids.first()]?.title.orEmpty()
+        // Children first, as in deleteQuest.
+        emitAll(targets.reversed().map { Event.QuestDeleted(now, stamp(), device.id, it) })
         _undoable.value = Undoable.Deleted(targets, title)
     }
 

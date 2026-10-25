@@ -671,4 +671,15 @@ public object StringsEn : Strings {
         SuggestionReason.CLOSE_TO_A_LEVEL -> "would tip a skill over a level"
         SuggestionReason.QUICK_WIN -> "a quick win"
     }
+
+    override fun deletedDetail(title: String, count: Int): String = if (count <= 1) title else "$title and ${count - 1} more"
+
+    override val newSubQuest: String = "New sub-quest"
+    override fun underParent(title: String): String = "Under “$title”"
+    override val subQuestPlaceholder: String = "What is one step of it?"
+    override val inAWeek: String = "In a week"
+    override val actionCreateSubQuest: String = "Add sub-quest"
+
+    override val actionMore: String = "More"
+    override val messageMarkedWorked: String = "Marked as worked on today"
 }

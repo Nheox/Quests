@@ -107,7 +107,7 @@ public fun PlanScreen(
                     onClick = { app.selectedId = row.quest.id },
                     onToggleMark = { app.toggleMark(row.quest.id) },
                     onComplete = { app.store.completeQuest(row.quest.id) },
-                    onFail = { app.store.failQuest(row.quest.id) },
+                    onDelete = { app.delete(listOf(row.quest.id)) },
                 )
             }
         }

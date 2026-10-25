@@ -122,7 +122,14 @@ public fun QuestButton(
     danger: Boolean = false,
     enabled: Boolean = true,
     compact: Boolean = false,
+    shortcut: String? = null,
 ) {
+    if (shortcut != null) {
+        Hinted(text, shortcut, modifier) {
+            QuestButton(text, onClick, Modifier, glyph, primary, danger, enabled, compact, shortcut = null)
+        }
+        return
+    }
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val accent = when {
@@ -171,11 +178,28 @@ public fun IconAction(
     tint: Color = theme.textMuted,
     size: Dp = 30.dp,
     enabled: Boolean = true,
+    shortcut: String? = null,
+) {
+    // An icon says less than a word, so every icon button names itself on
+    // hover — the platform convention, and the only label it has.
+    Hinted(description, shortcut, modifier) {
+        IconActionBody(glyph, description, onClick, tint, size, enabled)
+    }
+}
+
+@Composable
+private fun IconActionBody(
+    glyph: Glyph,
+    description: String,
+    onClick: () -> Unit,
+    tint: Color,
+    size: Dp,
+    enabled: Boolean,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     Box(
-        modifier = modifier
+        modifier = Modifier
             .size(size)
             .alpha(if (enabled) 1f else 0.35f)
             .background(if (hovered && enabled) theme.hover else Color.Transparent, RoundedCornerShape(Radii.sm))
@@ -223,5 +247,41 @@ public fun KeyCap(text: String, modifier: Modifier = Modifier) {
             .background(theme.background, RoundedCornerShape(Radii.sm))
             .border(BorderStroke(1.dp, theme.border), RoundedCornerShape(Radii.sm))
             .padding(horizontal = Space.xs + 1.dp, vertical = 2.dp),
+    )
+}
+
+/**
+ * One choice among a few, as a small rounded chip: the way a setting with a
+ * handful of common values is picked without opening anything.
+ */
+@Composable
+public fun ChoiceChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = theme.accent,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(Radii.pill)
+    Text(
+        label,
+        style = MaterialTheme.typography.labelLarge,
+        color = if (selected) tint else if (hovered) theme.text else theme.textMuted,
+        maxLines = 1,
+        modifier = modifier
+            .background(
+                when {
+                    selected -> tint.copy(alpha = 0.16f)
+                    hovered -> theme.hover
+                    else -> theme.card
+                },
+                shape,
+            )
+            .border(BorderStroke(1.dp, if (selected) tint.copy(alpha = 0.45f) else theme.border), shape)
+            .focusRing(shape)
+            .clickableRow(interaction = interaction, onClick = onClick)
+            .padding(horizontal = Space.md, vertical = Space.xs + 1.dp),
     )
 }

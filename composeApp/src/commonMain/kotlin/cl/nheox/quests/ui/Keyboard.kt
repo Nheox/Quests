@@ -231,10 +231,7 @@ public object Shortcuts {
                 if (targets.isEmpty()) {
                     false
                 } else {
-                    app.overlay = Overlay.ConfirmDelete(
-                        targets,
-                        state.quests[targets.first()]?.title.orEmpty(),
-                    )
+                    app.delete(targets)
                     true
                 }
             }
