@@ -512,6 +512,20 @@ public interface Strings {
     public val actionSeeInsight: String
     public val actionNewNote: String
     public fun itemWorking(name: String): String
+    public val manualKeyboard: String
+    public val manualSearch: String
+    public fun trayToday(done: Int, total: Int): String
+    public fun trayEnergy(energy: Int, band: String, points: Int): String
+    public val trayNextUp: String
+    public val trayNothingToSuggest: String
+    public fun trayOverdue(count: Int): String
+    public val trayNewQuest: String
+    public val trayOpen: String
+    public val trayOpenQuest: String
+    public val trayQuit: String
+    public val settingsOpenAtLogin: String
+    public val settingsOpenAtLoginBody: String
+    public val settingsOpenAtLoginUnavailable: String
 }
 
 public object Translations {

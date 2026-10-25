@@ -82,7 +82,7 @@ public fun commands(
     out += Command(text.navScratchpad, Glyph.LIST, group = text.sectionProgress) { app.go(Route.Scratchpad) }
     out += Command(text.navStats, Glyph.CHART, "Ctrl+9", text.sectionProgress) { app.go(Route.Insight) }
     out += Command(text.navSettings, Glyph.GEAR, "Ctrl+,", text.sectionApp) { app.go(Route.Settings) }
-    out += Command(text.navHelp, Glyph.HELP, "?", text.sectionApp) { app.go(Route.Help) }
+    out += Command(text.navManual, Glyph.BOOK, "F1", text.sectionApp) { app.toggleManual() }
 
     out += Command(text.actionNewQuest, Glyph.PLUS, "Ctrl+N", text.sectionQuests) { app.openQuickAdd() }
     out += Command(text.actionSearch, Glyph.SEARCH, "Ctrl+F", text.sectionQuests) { app.openSearch() }

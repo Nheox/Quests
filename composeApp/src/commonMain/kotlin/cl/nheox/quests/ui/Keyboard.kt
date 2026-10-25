@@ -29,6 +29,9 @@ public class AppActions(
     /** Writes a quest and everything under it as Markdown, and copies it. */
     public val exportBranch: (String) -> Unit,
     public val copyText: (String) -> Boolean,
+    /** Whether Quests opens at login on this computer; null where it cannot. */
+    public val openAtLogin: () -> Boolean? = { null },
+    public val setOpenAtLogin: (Boolean) -> Boolean = { false },
 )
 
 /**
@@ -52,6 +55,12 @@ public object Shortcuts {
         actions: AppActions,
     ): Boolean {
         if (event.type != KeyEventType.KeyDown) return false
+
+        // F1 is the manual's key on every desktop, typing or not.
+        if (event.key == Key.F1) {
+            app.toggleManual()
+            return true
+        }
 
         // Escape always works, even mid-typing: it is the way out.
         if (event.key == Key.Escape) {
@@ -192,7 +201,7 @@ public object Shortcuts {
             }
 
             Key.Slash -> {
-                if (event.isShiftPressed) app.go(Route.Help) else app.openSearch()
+                if (event.isShiftPressed) app.toggleManual() else app.openSearch()
                 true
             }
 
@@ -336,38 +345,45 @@ public object Shortcuts {
      * says them, not the way `Key` spells them.
      */
     public fun reference(): List<Pair<String, String>> = listOf(
+        "Ctrl+N" to "New quest, or whatever the + adds here",
         "Ctrl+K" to "Command palette",
-        "Ctrl+N" to "New quest",
         "Ctrl+F" to "Search",
         "Ctrl+Z" to "Undo the last complete, fail or delete",
-        "Ctrl+R" to "Reload the folder from disk",
-        "Ctrl+E" to "Write the calendar and Markdown exports now",
-        "Ctrl+A" to "Select every quest in the list",
+        "F1" to "Open or close this manual",
+        "Ctrl+0" to "Standing",
+        "Ctrl+1" to "Today",
+        "Ctrl+2" to "Upcoming",
+        "Ctrl+3" to "All",
+        "Ctrl+4" to "Reminders",
+        "Ctrl+5" to "Logbook",
+        "Ctrl+6" to "All, as a tree",
+        "Ctrl+7" to "Shop",
+        "Ctrl+8" to "Skills",
+        "Ctrl+9" to "Insight",
         "Ctrl+," to "Settings",
-        "Ctrl+0" to "Standing, where things stand at a glance",
-        "Shift+M" to "Move the selected quests under another quest",
-        "Shift+P" to "Show the selected quest in Plan",
-        "Shift+S" to "Export the selected quest and its sub-quests as Markdown",
-        "← →" to "Fold and unfold a branch in Plan",
-        "Ctrl+1…9" to "Jump to a view",
-        "↑ ↓" to "Move the cursor (j and k also work)",
-        "Space" to "Complete the selected quest (c also works)",
+        "Ctrl+A" to "Select every quest in the list",
+        "Ctrl+E" to "Write the calendar and Markdown exports now",
+        "Ctrl+R" to "Reload the folder from disk",
+        "↑ ↓" to "Move through the list (J and K too)",
+        "← →" to "Fold and unfold a branch in the tree",
+        "Space" to "Complete the selected quest (C too)",
         "X" to "Fail it",
         "O" to "Reopen it",
+        "Del" to "Delete it, or the selection",
         "D" to "Duplicate it",
         "G" to "Mark it as worked on",
         "M" to "Add it to the selection",
-        "Del" to "Delete the selection",
-        "T" to "Due today (Shift+T for tomorrow)",
-        "W" to "Due in a week (Shift+W in a month)",
+        "Shift+M" to "Move it under another quest",
+        "P" to "Move it to the top level",
+        "Shift+P" to "Show it in the tree",
+        "T" to "Due today (Shift+T: tomorrow)",
+        "W" to "Due in a week (Shift+W: a month)",
         "0" to "Clear the due date",
-        "P" to "Promote to top level",
-        "[  ]" to "Pin to the top or bottom of the list",
-        "\\" to "Clear the pin, back to automatic order",
+        "[  ]" to "Pin to the top or bottom",
+        "\\" to "Back to automatic order",
         "R" to "Pick a random open quest",
-        "A" to "Ask what to do now",
-        "S" to "Copy the quest as text",
-        "?" to "This help",
+        "A" to "What now? Three suggestions",
+        "S" to "Copy it as text (Shift+S: with its sub-quests)",
         "Esc" to "Close, or clear the selection",
     )
 }

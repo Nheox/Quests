@@ -722,4 +722,20 @@ public object StringsEn : Strings {
     override val actionNewNote: String = "New note"
 
     override fun itemWorking(name: String): String = "$name is working for the next two hours"
+
+    override val manualKeyboard: String = "Keyboard"
+    override val manualSearch: String = "Search the manual"
+
+    override fun trayToday(done: Int, total: Int): String = if (total == 0) "Today: nothing due" else "Today: $done of $total done"
+    override fun trayEnergy(energy: Int, band: String, points: Int): String = "Energy $energy · $band  ·  ${pointsAmount(points)}"
+    override val trayNextUp: String = "Next up, for your energy"
+    override val trayNothingToSuggest: String = "Nothing open. Enjoy it."
+    override fun trayOverdue(count: Int): String = "Overdue ($count)"
+    override val trayNewQuest: String = "New Quest…"
+    override val trayOpen: String = "Open Quests"
+    override val trayOpenQuest: String = "Open in Quests"
+    override val trayQuit: String = "Quit Quests"
+    override val settingsOpenAtLogin: String = "Open at login"
+    override val settingsOpenAtLoginBody: String = "Start Quests when you log in to this computer, so reminders are there from the start"
+    override val settingsOpenAtLoginUnavailable: String = "Available once Quests is installed; not from a development run or inside Flatpak"
 }

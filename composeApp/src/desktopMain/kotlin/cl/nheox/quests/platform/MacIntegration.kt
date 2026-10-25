@@ -39,6 +39,11 @@ public object MacIntegration {
     public fun configureProcess() {
         System.setProperty("apple.awt.application.name", APP_NAME)
         System.setProperty("apple.awt.application.appearance", "system")
+        // Menu-bar icons are template images on macOS: drawn from alpha alone
+        // and recoloured by the system — white on a dark bar, black on a light
+        // one, dimmed when inactive. Without this, AWT shows the tray mark as
+        // a fixed-colour picture, the odd one out among every other app's.
+        System.setProperty("apple.awt.enableTemplateImages", "true")
     }
 
     /**

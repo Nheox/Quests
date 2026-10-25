@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -24,6 +25,13 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
+import androidx.compose.ui.window.WindowState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.unit.isSpecified
+import kotlinx.coroutines.flow.debounce
+import cl.nheox.quests.platform.WindowBounds
+import cl.nheox.quests.platform.WindowMemory
+import cl.nheox.quests.platform.LoginItem
 import cl.nheox.quests.domain.Clock
 import cl.nheox.quests.domain.Language
 import cl.nheox.quests.domain.QuickAdd
@@ -144,7 +152,7 @@ private class Runtime(
  * snapshot state for the windows to act on, instead of each caller needing a
  * window to talk to — on first run there is no main window to talk to yet.
  */
-private class Shell(startInCapture: Boolean) {
+internal class Shell(startInCapture: Boolean) {
     var mainVisible: Boolean by mutableStateOf(!startInCapture)
     var captureVisible: Boolean by mutableStateOf(startInCapture)
 
@@ -275,7 +283,8 @@ private fun launchUi(
     val dockReopens = MacIntegration.install(
         MacIntegration.Handlers(
             reopen = { shell.showMain() },
-            about = { shell.show(Route.Help) },
+            // Settings ends with the About section: version, licence, folder.
+            about = { shell.show(Route.Settings) },
             settings = { shell.show(Route.Settings) },
             quit = { shell.quitRequested = true },
         ),
@@ -289,7 +298,13 @@ private fun launchUi(
         // generation step, and the same PNG is what jpackage installs as the
         // desktop icon.
         val iconBitmap = remember { loadIcon() }
-        val icon = remember { BitmapPainter(iconBitmap) }
+        val appIcon = remember { BitmapPainter(iconBitmap) }
+        // On macOS a window's icon is also what its minimised Dock tile is
+        // drawn with: AWT sets it as the miniwindow image, so a minimised
+        // window would show the app icon where the Dock should show a live
+        // thumbnail of the window. The Dock icon comes from the app bundle,
+        // so there the windows go without one.
+        val icon: Painter? = if (isMac) null else appIcon
         // The system's appearance unless Settings says otherwise (DESIGN §8).
         // Before a data folder is open there are no settings yet: follow it.
         val systemDark = isSystemInDarkTheme()
@@ -347,7 +362,7 @@ private fun launchUi(
 @Composable
 private fun ApplicationScope.FirstRunWindow(
     shell: Shell,
-    icon: BitmapPainter,
+    icon: Painter?,
     mark: BitmapPainter,
     dark: Boolean,
     ask: LaunchPlan.Ask,
@@ -419,11 +434,12 @@ private fun openChosenFolder(folder: Path): Opening {
 }
 
 /** The main window, quick capture and the tray, for an opened folder. */
+@OptIn(kotlinx.coroutines.FlowPreview::class)
 @Composable
 private fun ApplicationScope.AppWindows(
     runtime: Runtime,
     shell: Shell,
-    icon: BitmapPainter,
+    icon: Painter?,
     dark: Boolean,
     startInCapture: Boolean,
     dockReopens: Boolean,
@@ -528,6 +544,8 @@ private fun ApplicationScope.AppWindows(
                 }
             },
             copyText = { text -> DesktopServices.copyToClipboard(text) },
+            openAtLogin = { if (LoginItem.isSupported) LoginItem.isEnabled() else null },
+            setOpenAtLogin = { LoginItem.setEnabled(it) },
             copyQuestAsText = { id ->
                 val quest = runtime.store.state.value.quests[id]
                 if (quest != null && DesktopServices.copyToClipboard(questAsText(quest, runtime.store.state.value))) {
@@ -542,7 +560,37 @@ private fun ApplicationScope.AppWindows(
     // with no way to get it back, so something has to be able to restore it —
     // the tray, or on macOS the Dock — before the close button may mean "hide".
     val trayAvailable = isTraySupported && state.settings.trayEnabled
-    val mainWindowState = rememberWindowState(size = DpSize(1280.dp, 820.dp))
+    // Where the window was last time, or the whole usable screen on the very
+    // first launch.
+    val mainWindowState = remember {
+        val bounds = WindowMemory.load() ?: WindowMemory.filledScreen()
+        if (bounds == null) {
+            WindowState(size = DpSize(1280.dp, 820.dp))
+        } else {
+            WindowState(
+                position = WindowPosition(bounds.x.dp, bounds.y.dp),
+                size = DpSize(bounds.width.dp, bounds.height.dp),
+            )
+        }
+    }
+    LaunchedEffect(mainWindowState) {
+        snapshotFlow { Triple(mainWindowState.position, mainWindowState.size, mainWindowState.isMinimized) }
+            .debounce(600)
+            .collect { (position, size, minimized) ->
+                if (!minimized && position is WindowPosition.Absolute && size.isSpecified) {
+                    withContext(Dispatchers.IO) {
+                        WindowMemory.save(
+                            WindowBounds(
+                                position.x.value.toInt(),
+                                position.y.value.toInt(),
+                                size.width.value.toInt(),
+                                size.height.value.toInt(),
+                            ),
+                        )
+                    }
+                }
+            }
+    }
 
     Window(
         onCloseRequest = {
@@ -613,19 +661,13 @@ private fun ApplicationScope.AppWindows(
     }
 
     if (trayAvailable) {
-        val openCount = state.openQuests.size
+        val trayIcon = remember { BitmapPainter(loadTrayIcon(), filterQuality = FilterQuality.High) }
         Tray(
-            icon = icon,
+            icon = trayIcon,
             state = trayState,
-            tooltip = "${strings.appName} — ${strings.countOpen(openCount)}",
+            tooltip = "${strings.appName} — ${strings.countOpen(state.openQuests.size)}",
             onAction = { shell.showMain() },
-            menu = {
-                Item(strings.actionQuickCapture, onClick = { shell.showCapture() })
-                Item(strings.navToday, onClick = { shell.showMain() })
-                Item(strings.actionExportNow, onClick = { actions.exportNow() })
-                Separator()
-                Item(strings.actionClose, onClick = { exitApplication() })
-            },
+            menu = { TrayMenu(app, state, strings, shell, onQuit = ::exitApplication) },
         )
     }
 }
@@ -655,6 +697,19 @@ private fun scheduleFolderSwitch(runtime: Runtime, chosen: Path, text: Strings):
             text.folderCannotRemember(AppPaths.display(AppPaths.configDir()))
         }
     }
+
+private val isMac: Boolean = System.getProperty("os.name").orEmpty().lowercase().contains("mac")
+
+/** The tray mark: the white "Q", alpha only, sized for a Retina menu bar and scaled down elsewhere. */
+private fun loadTrayIcon(): ImageBitmap {
+    val stream = checkNotNull(
+        Thread.currentThread().contextClassLoader?.getResourceAsStream(TRAY_ICON_RESOURCE)
+            ?: object {}.javaClass.getResourceAsStream("/$TRAY_ICON_RESOURCE"),
+    ) { "missing bundled icon: $TRAY_ICON_RESOURCE" }
+    return stream.use { javax.imageio.ImageIO.read(it).toComposeImageBitmap() }
+}
+
+private const val TRAY_ICON_RESOURCE = "icons/quests-tray-44.png"
 
 private fun loadIcon(): ImageBitmap {
     val stream = checkNotNull(

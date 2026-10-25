@@ -18,6 +18,10 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -67,6 +71,8 @@ public fun SettingsScreen(
     onOpenFolder: () -> Unit,
     onChooseFolder: () -> Unit,
     onCompact: () -> String?,
+    openAtLogin: () -> Boolean? = { null },
+    setOpenAtLogin: (Boolean) -> Boolean = { false },
     modifier: Modifier = Modifier,
 ) {
     val text = strings
@@ -106,6 +112,20 @@ public fun SettingsScreen(
                         label = { text.themeMode(it) },
                         onSelect = { setting(FieldPatch().setEnum(SettingsFields.THEME, it)) },
                     )
+                }
+                // Read from the system, not from the log: whether this computer
+                // opens Quests at login is this computer's business, not
+                // something to sync to the others.
+                var atLogin by remember { mutableStateOf(openAtLogin()) }
+                SettingRow(
+                    text.settingsOpenAtLogin,
+                    if (atLogin == null) text.settingsOpenAtLoginUnavailable else text.settingsOpenAtLoginBody,
+                ) {
+                    atLogin?.let { on ->
+                        QuestSwitch(on) { wanted ->
+                            if (setOpenAtLogin(wanted)) atLogin = wanted
+                        }
+                    }
                 }
                 SettingRow(text.settingsTray, text.settingsTrayBody) {
                     QuestSwitch(settings.trayEnabled) { setting(FieldPatch().set(SettingsFields.TRAY_ENABLED, it)) }

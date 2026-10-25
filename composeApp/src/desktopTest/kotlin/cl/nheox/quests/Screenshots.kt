@@ -111,7 +111,10 @@ class Screenshots {
         shot("08e-skill-filter") { app.showSkill(store.state.value.skills.values.first { it.name == "Writing" }.id) }
         shot("09-insight") { app.go(Route.Insight) }
         shot("10-settings") { app.go(Route.Settings) }
-        shot("11-help") { app.go(Route.Help) }
+        shot("11-manual") {
+            app.goToView(QuestView.TODAY)
+            app.toggleManual()
+        }
         root.toFile().deleteRecursively()
     }
 

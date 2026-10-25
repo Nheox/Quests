@@ -41,8 +41,6 @@ public sealed interface Route {
     public data object Insight : Route
 
     public data object Settings : Route
-
-    public data object Help : Route
 }
 
 private val GroupedViews = setOf(QuestView.TODAY, QuestView.OVERDUE, QuestView.UPCOMING, QuestView.ALL)

@@ -106,6 +106,12 @@ kotlin.sourceSets.named("commonMain") {
     kotlin.srcDir(generateBuildInfo)
 }
 
+// The manual ships inside the app from the same Markdown that lives in docs/,
+// so the copy a user reads on F1 and the copy on GitHub can never drift apart.
+tasks.matching { it.name == "desktopProcessResources" }.configureEach {
+    (this as org.gradle.language.jvm.tasks.ProcessResources).from(rootProject.file("docs/MANUAL.md"))
+}
+
 compose.desktop {
     application {
         mainClass = "cl.nheox.quests.MainKt"

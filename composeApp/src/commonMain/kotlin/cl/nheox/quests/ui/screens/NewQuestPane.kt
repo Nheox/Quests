@@ -315,3 +315,24 @@ private fun Section(title: String) {
         modifier = Modifier.padding(top = Space.lg, bottom = Space.xs),
     )
 }
+
+/**
+ * The quick-add grammar, documented where it is used.
+ *
+ * Kept as data rather than prose so the new-quest pane and docs/SPEC.md cannot
+ * drift apart without somebody noticing.
+ */
+internal val QUICK_ADD_SYNTAX: List<Pair<String, String>> = listOf(
+    "#thesis  #\"lab work\"" to "link a skill, creating it if it is new",
+    "* to *******" to "difficulty, one star (trivial) to seven (extreme)",
+    "^ to ^^^^" to "fear, mild to severe",
+    "!  !!" to "urgency: high, critical",
+    "d:high  f:strong  u:low" to "the same three, spelled out",
+    "~2h  ~90m  ~1h30m  ~45" to "estimated duration",
+    "today  tomorrow  mon…sun" to "due date",
+    "next week  +3d  +2w" to "relative due date",
+    "2026-10-20  20/10" to "absolute due date, day first",
+    "3pm  15:00  at 9:30am" to "due time; implies today if no date given",
+    "every day  every 2 weeks" to "repetition",
+    "daily  weekly  monthly" to "repetition, shorthand",
+)

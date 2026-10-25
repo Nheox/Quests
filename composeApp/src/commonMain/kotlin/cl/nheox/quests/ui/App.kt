@@ -23,7 +23,6 @@ import cl.nheox.quests.domain.QuestView
 import cl.nheox.quests.i18n.Translations
 import cl.nheox.quests.ui.components.FloatingAddButton
 import cl.nheox.quests.ui.components.VLine
-import cl.nheox.quests.ui.screens.HelpScreen
 import cl.nheox.quests.ui.screens.InsightScreen
 import cl.nheox.quests.ui.screens.InventoryScreen
 import cl.nheox.quests.ui.screens.NewQuestPane
@@ -101,7 +100,6 @@ public fun QuestsApp(
                             Route.Profile -> ProfileScreen(app, state)
                             Route.Scratchpad -> ScratchpadScreen(app, state, onCopy = actions.copyText)
                             Route.Insight -> InsightScreen(app, state)
-                            Route.Help -> HelpScreen()
                             Route.Settings -> SettingsScreen(
                                 app = app,
                                 state = state,
@@ -110,6 +108,8 @@ public fun QuestsApp(
                                 onOpenFolder = actions.openFolder,
                                 onChooseFolder = actions.chooseFolder,
                                 onCompact = actions.compact,
+                                openAtLogin = actions.openAtLogin,
+                                setOpenAtLogin = actions.setOpenAtLogin,
                             )
                         }
                     }
@@ -136,6 +136,19 @@ public fun QuestsApp(
                         NewQuestPane(app, state)
                     } else {
                         QuestEditorPane(app, state, actions)
+                    }
+                }
+
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = app.manualOpen,
+                    enter = androidx.compose.animation.expandHorizontally(Motion.tween(Motion.MEDIUM), expandFrom = Alignment.Start) +
+                        androidx.compose.animation.fadeIn(Motion.tween(Motion.MEDIUM)),
+                    exit = androidx.compose.animation.shrinkHorizontally(Motion.tween(Motion.MEDIUM), shrinkTowards = Alignment.Start) +
+                        androidx.compose.animation.fadeOut(Motion.tween(Motion.SHORT)),
+                ) {
+                    Row {
+                        VLine()
+                        ManualPanel(app)
                     }
                 }
             }
@@ -192,7 +205,7 @@ private fun addAction(app: AppState, text: cl.nheox.quests.i18n.Strings): Triple
         Route.Rewards -> newHere(text.actionNewReward)
         Route.Inventory -> newHere(text.actionNewItem)
         Route.Scratchpad -> newHere(text.actionNewNote)
-        Route.Shop, Route.Profile, Route.Insight, Route.Settings, Route.Help -> null
+        Route.Shop, Route.Profile, Route.Insight, Route.Settings -> null
     }
 }
 
