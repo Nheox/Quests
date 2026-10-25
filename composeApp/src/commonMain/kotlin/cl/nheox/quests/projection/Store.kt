@@ -195,7 +195,10 @@ public class QuestStore(
         if (!quest.isOpen) return
         val now = clock.now()
         val xp = quest.projectedXp()
-        val points = quest.projectedPoints()
+        // A booster bought in the shop multiplies points, never XP (§5.7).
+        // Settled here and written into the event, so replay never has to
+        // ask what was active at the time.
+        val points = quest.projectedPoints() * cl.nheox.quests.domain.Shop.pointFactor(_state.value.items.values, now)
         val distribution = Balance.distribute(xp, quest.skillIds.toList())
 
         val events = mutableListOf<Event>()
@@ -560,6 +563,23 @@ public class QuestStore(
     public fun adjustItemStock(id: String, delta: Int) {
         if (delta == 0) return
         emit(Event.ItemStockChanged(clock.now(), stamp(), device.id, id, delta))
+    }
+
+    /**
+     * Buys one of a shop item with reward points, into the inventory. False,
+     * and nothing written, when the purse is short.
+     */
+    public fun buy(item: cl.nheox.quests.domain.ShopItem): Boolean {
+        val current = _state.value
+        if (current.profile.rewardPointBalance < item.cost) return false
+        adjustPoints(-item.cost, "Bought ${item.name}")
+        val owned = current.items.values.firstOrNull { it.icon == item.inventoryIcon }
+        if (owned != null) {
+            adjustItemStock(owned.id, 1)
+        } else {
+            createItem(item.name, quantity = 1, consumable = true, icon = item.inventoryIcon, notes = item.description)
+        }
+        return true
     }
 
     public fun useItem(id: String, quantity: Int = 1) {

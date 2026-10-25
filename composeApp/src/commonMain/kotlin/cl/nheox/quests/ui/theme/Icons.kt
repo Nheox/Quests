@@ -67,6 +67,11 @@ public enum class Glyph {
     WEIGHT,
     PIN,
     SHIELD,
+    BAG,
+    BOOK,
+    ARCHIVE,
+    PERSON,
+    UPCOMING,
 }
 
 @Composable
@@ -342,6 +347,40 @@ public fun DrawScope.drawGlyph(glyph: Glyph, tint: Color) {
             polyline(4f, 12f, 4f, 19f, 20f, 19f, 20f, 12f)
             polyline(4f, 12f, 7f, 5f, 17f, 5f, 20f, 12f)
             polyline(4f, 12f, 9f, 12f, 10.5f, 15f, 13.5f, 15f, 15f, 12f, 20f, 12f)
+        }
+
+        // Shop: a bag with two handles.
+        Glyph.BAG -> {
+            closedPath(5f, 8f, 19f, 8f, 18f, 20f, 6f, 20f)
+            arc(9f, 4f, 6f, 7f, 180f, 180f)
+        }
+
+        // The manual: an open book.
+        Glyph.BOOK -> {
+            polyline(12f, 7f, 12f, 19.5f)
+            closedPath(12f, 7f, 7f, 5f, 3.5f, 5f, 3.5f, 17.5f, 7f, 17.5f, 12f, 19.5f)
+            closedPath(12f, 7f, 17f, 5f, 20.5f, 5f, 20.5f, 17.5f, 17f, 17.5f, 12f, 19.5f)
+        }
+
+        // Logbook: a filing box with a lid.
+        Glyph.ARCHIVE -> {
+            box(3.5f, 4.5f, 17f, 4.5f)
+            polyline(5f, 9f, 5f, 19.5f, 19f, 19.5f, 19f, 9f)
+            line(10f, 13f, 14f, 13f)
+        }
+
+        Glyph.PERSON -> {
+            circle(12f, 8.5f, 3.8f)
+            arc(4.5f, 13.5f, 15f, 14f, 180f, 180f)
+        }
+
+        // Upcoming: a calendar page with days ahead marked.
+        Glyph.UPCOMING -> {
+            box(4f, 5.5f, 16f, 14.5f)
+            line(4f, 10f, 20f, 10f)
+            line(8.5f, 3.5f, 8.5f, 7.5f)
+            line(15.5f, 3.5f, 15.5f, 7.5f)
+            polyline(10f, 13f, 13f, 15f, 10f, 17f)
         }
 
         Glyph.COIN -> {

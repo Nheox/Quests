@@ -294,7 +294,7 @@ private fun OverdueCard(app: AppState, summary: StandingSummary, modifier: Modif
         summary.worstOverdue.forEach { quest ->
             QuestLine(
                 onOpen = {
-                    app.goToView(QuestView.OVERDUE)
+                    app.goToView(QuestView.TODAY)
                     app.selectedId = quest.id
                 },
             ) {
@@ -316,7 +316,7 @@ private fun OverdueCard(app: AppState, summary: StandingSummary, modifier: Modif
             }
         }
         if (count > summary.worstOverdue.size) {
-            MoreLink(text.moreCount(count - summary.worstOverdue.size)) { app.goToView(QuestView.OVERDUE) }
+            MoreLink(text.moreCount(count - summary.worstOverdue.size)) { app.goToView(QuestView.TODAY) }
         }
     }
 }

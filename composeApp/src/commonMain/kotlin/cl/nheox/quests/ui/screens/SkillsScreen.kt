@@ -45,7 +45,6 @@ import cl.nheox.quests.domain.Skill
 import cl.nheox.quests.domain.Stats
 import cl.nheox.quests.projection.QuestsState
 import cl.nheox.quests.ui.AppState
-import cl.nheox.quests.ui.components.AddButton
 import cl.nheox.quests.ui.components.EmptyState
 import cl.nheox.quests.ui.components.HLine
 import cl.nheox.quests.ui.components.IconAction
@@ -95,7 +94,7 @@ public fun SkillsScreen(
 ) {
     val text = strings
     val today = app.clock.today()
-    var adding by remember { mutableStateOf(false) }
+    val adding = app.adding
     var sort by remember { mutableStateOf(SkillSort.LEVEL) }
     val lastWorked = remember(state, today) {
         Stats.skillGrowth(state, app.clock).associate { it.skillId to it.lastActive }
@@ -112,11 +111,10 @@ public fun SkillsScreen(
             Text(text.navSkills, style = MaterialTheme.typography.headlineSmall, color = theme.text, maxLines = 1)
             Spacer(Modifier.weight(1f))
             SortButton(sort, onSort = { sort = it })
-            AddButton(text.actionNewSkill, onClick = { adding = !adding })
         }
         HLine()
         if (adding) {
-            NewSkillForm(app, onDone = { adding = false })
+            NewSkillForm(app, onDone = { app.adding = false })
             HLine()
         }
 

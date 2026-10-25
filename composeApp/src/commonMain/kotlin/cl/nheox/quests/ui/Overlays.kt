@@ -100,16 +100,8 @@ public fun SuggesterOverlay(
     val energy = app.energy(state)
     var nonce by remember { mutableStateOf(0) }
 
-    val suggestions = remember(state, energy, app.suggesterMinutes, nonce) {
-        Suggester.suggest(
-            quests = state.quests.values,
-            context = SuggestContext(
-                energy = energy,
-                minutesAvailable = app.suggesterMinutes,
-                today = app.clock.today(),
-                skills = state.skills,
-            ),
-        )
+    val suggestions = remember(state, energy, app.suggesterMinutes, app.suggesterSkip, nonce) {
+        app.suggestions(state)
     }
 
     Scrim(onDismiss = { app.overlay = null }) {

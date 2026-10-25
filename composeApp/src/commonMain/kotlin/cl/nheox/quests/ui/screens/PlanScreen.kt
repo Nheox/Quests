@@ -66,9 +66,10 @@ public fun PlanScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.sm),
         ) {
-            Text(text.navPlan, style = MaterialTheme.typography.headlineSmall, color = theme.text)
+            Text(text.view(cl.nheox.quests.domain.QuestView.ALL), style = MaterialTheme.typography.headlineSmall, color = theme.text)
             Pill(rows.size.toString(), color = theme.textMuted)
             Spacer(Modifier.weight(1f))
+            TreeSwitch(app, tree = true)
             IconAction(Glyph.CHEVRON_RIGHT, text.actionCollapseAll, onClick = { app.collapseAll(state) })
             IconAction(Glyph.CHEVRON_DOWN, text.actionExpandAll, onClick = { app.expandAll() })
         }

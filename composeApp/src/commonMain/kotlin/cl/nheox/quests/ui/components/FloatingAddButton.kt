@@ -67,7 +67,7 @@ public fun FloatingAddButton(
                 horizontalArrangement = Arrangement.spacedBy(Space.sm),
             ) {
                 Text(description, style = MaterialTheme.typography.labelLarge, color = theme.text, maxLines = 1)
-                KeyCap(shortcut)
+                KeyCap(KeyLabels.format(shortcut))
             }
         }
         Box(

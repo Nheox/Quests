@@ -33,6 +33,8 @@ import cl.nheox.quests.ui.screens.QuestListScreen
 import cl.nheox.quests.ui.screens.RewardsScreen
 import cl.nheox.quests.ui.screens.ScratchpadScreen
 import cl.nheox.quests.ui.screens.SettingsScreen
+import cl.nheox.quests.ui.screens.ShopScreen
+import cl.nheox.quests.ui.screens.ProfileScreen
 import cl.nheox.quests.ui.screens.SkillsScreen
 import cl.nheox.quests.ui.screens.StandingScreen
 import cl.nheox.quests.ui.theme.Motion
@@ -95,6 +97,8 @@ public fun QuestsApp(
                             Route.Skills -> SkillsScreen(app, state)
                             Route.Rewards -> RewardsScreen(app, state)
                             Route.Inventory -> InventoryScreen(app, state)
+                            Route.Shop -> ShopScreen(app, state)
+                            Route.Profile -> ProfileScreen(app, state)
                             Route.Scratchpad -> ScratchpadScreen(app, state, onCopy = actions.copyText)
                             Route.Insight -> InsightScreen(app, state)
                             Route.Help -> HelpScreen()
@@ -110,14 +114,15 @@ public fun QuestsApp(
                         }
                     }
 
-                    // Over every list a quest can be added to; finished
-                    // quests are not added, so their lists go without.
-                    val view = app.currentView
-                    if (view != null && view != QuestView.COMPLETED && view != QuestView.FAILED) {
+                    // The same "+" in the same corner of every screen that
+                    // has something to add, adding whatever that screen holds.
+                    // Lists of finished quests, and pages with nothing to
+                    // create, go without.
+                    addAction(app, strings)?.let { (label, shortcut, onAdd) ->
                         FloatingAddButton(
-                            description = strings.actionNewQuest,
-                            shortcut = "Ctrl+N",
-                            onClick = { app.openQuickAdd() },
+                            description = label,
+                            shortcut = shortcut,
+                            onClick = onAdd,
                             modifier = Modifier.align(Alignment.BottomEnd).padding(Space.xl),
                         )
                     }
@@ -173,6 +178,21 @@ public fun QuestsApp(
                 keyboardFocus.requestFocus()
             }
         }
+    }
+}
+
+/** What the floating "+" adds on the current screen, or null where it has nothing to add. */
+private fun addAction(app: AppState, text: cl.nheox.quests.i18n.Strings): Triple<String, String, () -> Unit>? {
+    val newQuest = Triple(text.actionNewQuest, "Ctrl+N", { app.openQuickAdd() })
+    val newHere: (String) -> Triple<String, String, () -> Unit> = { label -> Triple(label, "Ctrl+N", { app.adding = true }) }
+    return when (val route = app.route) {
+        is Route.Quests -> newQuest.takeIf { route.view != QuestView.COMPLETED && route.view != QuestView.FAILED }
+        Route.Standing -> newQuest
+        Route.Skills -> newHere(text.actionNewSkill)
+        Route.Rewards -> newHere(text.actionNewReward)
+        Route.Inventory -> newHere(text.actionNewItem)
+        Route.Scratchpad -> newHere(text.actionNewNote)
+        Route.Shop, Route.Profile, Route.Insight, Route.Settings, Route.Help -> null
     }
 }
 

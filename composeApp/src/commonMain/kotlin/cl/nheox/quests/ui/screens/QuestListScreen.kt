@@ -47,6 +47,7 @@ import cl.nheox.quests.ui.components.Pill
 import cl.nheox.quests.ui.components.QuestButton
 import cl.nheox.quests.ui.components.QuestRow
 import cl.nheox.quests.ui.components.QuestTextField
+import cl.nheox.quests.ui.components.SegmentSwitch
 import cl.nheox.quests.ui.theme.Glyph
 import cl.nheox.quests.ui.theme.Space
 import cl.nheox.quests.ui.theme.strings
@@ -88,6 +89,8 @@ public fun QuestListScreen(
                     app.searchOpen && app.searchQuery.isNotBlank() -> text.messageNoResults
                     view == QuestView.TODAY -> text.messageNothingDueToday
                     view == QuestView.OVERDUE -> text.messageNoOverdue
+                    view == QuestView.UPCOMING -> text.messageNothingUpcoming
+                    app.skillFilter != null -> text.messageNoSkillQuests
                     view == QuestView.REMINDERS -> text.messageNoReminders
                     state.quests.isEmpty() -> text.questsEmpty
                     else -> text.messageNoQuests
@@ -212,13 +215,25 @@ private fun ListToolbar(app: AppState, state: QuestsState, count: Int) {
             androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
             IconAction(Glyph.CROSS, text.actionClose, onClick = { app.closeSearch() })
         } else {
+            val logbook = view == QuestView.COMPLETED || view == QuestView.FAILED
             Text(
-                text = text.view(view),
+                text = if (logbook) text.navLogbook else text.view(view),
                 style = MaterialTheme.typography.headlineSmall,
                 color = theme.text,
             )
             Pill(count.toString(), color = theme.textMuted)
+            state.skill(app.skillFilter)?.let { skill ->
+                FilterChip(text.filteredBySkill(skill.name), onClear = { app.clearSkillFilter() })
+            }
             Spacer(Modifier.weight(1f))
+            if (view == QuestView.ALL) TreeSwitch(app, tree = false)
+            if (logbook) {
+                SegmentSwitch(
+                    options = listOf(text.view(QuestView.COMPLETED) to Glyph.CHECK, text.view(QuestView.FAILED) to Glyph.CROSS),
+                    selected = if (view == QuestView.FAILED) 1 else 0,
+                    onSelect = { app.goToView(if (it == 1) QuestView.FAILED else QuestView.COMPLETED) },
+                )
+            }
             IconAction(Glyph.SEARCH, text.actionSearch, onClick = { app.openSearch() })
             IconAction(Glyph.SHUFFLE, text.actionPickRandom, onClick = {
                 app.selectRandom(app.visibleQuests(state))
@@ -387,5 +402,34 @@ private fun BulkBar(app: AppState, state: QuestsState) {
         })
         Spacer(Modifier.weight(1f))
         QuestButton(text.actionClearSelection, compact = true, onClick = { app.clearMarks() })
+    }
+}
+
+/** List or Tree: the two ways All can be read, the tree being Plan. */
+@Composable
+internal fun TreeSwitch(app: AppState, tree: Boolean) {
+    val text = strings
+    SegmentSwitch(
+        options = listOf(text.viewList to Glyph.LIST, text.viewTree to Glyph.TREE),
+        selected = if (tree) 1 else 0,
+        onSelect = { index ->
+            val selected = app.selectedId
+            app.goToView(if (index == 1) QuestView.PLAN else QuestView.ALL)
+            app.selectedId = selected
+        },
+    )
+}
+
+/** "Only Bioinformatics ×": a narrowing in force, with the way out of it. */
+@Composable
+private fun FilterChip(label: String, onClear: () -> Unit) {
+    Row(
+        Modifier
+            .background(theme.progression.copy(alpha = 0.14f), androidx.compose.foundation.shape.RoundedCornerShape(cl.nheox.quests.ui.theme.Radii.pill))
+            .padding(start = Space.sm, end = Space.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = theme.progression, maxLines = 1)
+        IconAction(Glyph.CROSS, strings.actionClose, size = 22.dp, tint = theme.progression, onClick = onClear)
     }
 }

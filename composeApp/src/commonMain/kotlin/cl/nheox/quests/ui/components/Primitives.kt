@@ -285,3 +285,55 @@ public fun ChoiceChip(
             .padding(horizontal = Space.md, vertical = Space.xs + 1.dp),
     )
 }
+
+/**
+ * Two or three ways of looking at one thing, side by side in a small
+ * capsule — List or Tree, Completed or Failed. A switch, not navigation: the
+ * sidebar entry stays the same while this changes what it shows.
+ */
+@Composable
+public fun SegmentSwitch(
+    options: List<Pair<String, Glyph?>>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(Radii.md)
+    Row(
+        modifier
+            .background(theme.card, shape)
+            .border(BorderStroke(1.dp, theme.border), shape)
+            .padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        options.forEachIndexed { index, (label, glyph) ->
+            val interaction = remember { MutableInteractionSource() }
+            val hovered by interaction.collectIsHoveredAsState()
+            val on = index == selected
+            Row(
+                Modifier
+                    .background(
+                        when {
+                            on -> theme.accent.copy(alpha = 0.18f)
+                            hovered -> theme.hover
+                            else -> Color.Transparent
+                        },
+                        RoundedCornerShape(Radii.sm + 2.dp),
+                    )
+                    .focusRing()
+                    .clickableRow(interaction = interaction, onClick = { onSelect(index) })
+                    .padding(horizontal = Space.sm + 2.dp, vertical = Space.xs),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.xs),
+            ) {
+                if (glyph != null) QuestIcon(glyph, size = 13.dp, tint = if (on) theme.accent else theme.textMuted)
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (on) theme.accent else theme.textMuted,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}

@@ -1,7 +1,6 @@
 package cl.nheox.quests.ui.screens
 
 import androidx.compose.foundation.layout.PaddingValues
-import cl.nheox.quests.ui.components.AddButton
 import cl.nheox.quests.ui.components.PointsBadge
 import cl.nheox.quests.ui.components.CatalogueSection
 import cl.nheox.quests.ui.components.CatalogueRow
@@ -26,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import cl.nheox.quests.domain.InventoryItem
 import cl.nheox.quests.domain.Reward
@@ -62,7 +62,7 @@ public fun RewardsScreen(
     modifier: Modifier = Modifier,
 ) {
     val text = strings
-    var adding by remember { mutableStateOf(false) }
+    val adding = app.adding
     val balance = state.profile.rewardPointBalance
     val (ready, saving) = state.rewards.values
         .sortedWith(compareBy({ it.currentCost }, { it.name.lowercase() }))
@@ -71,11 +71,10 @@ public fun RewardsScreen(
     Column(modifier.fillMaxSize()) {
         CatalogueHeader(text.navRewards, text.rewardsSubtitle) {
             PointsBadge(balance)
-            AddButton(text.actionNewReward, onClick = { adding = !adding })
         }
         HLine()
         if (adding) {
-            NewRewardForm(app, onDone = { adding = false })
+            NewRewardForm(app, onDone = { app.adding = false })
             HLine()
         }
 
@@ -186,18 +185,17 @@ public fun InventoryScreen(
     modifier: Modifier = Modifier,
 ) {
     val text = strings
-    var adding by remember { mutableStateOf(false) }
+    val adding = app.adding
     val (consumables, keepsakes) = state.items.values
         .sortedBy { it.name.lowercase() }
         .partition { it.consumable }
 
     Column(modifier.fillMaxSize()) {
         CatalogueHeader(text.navInventory, text.inventorySubtitle) {
-            AddButton(text.actionNewItem, onClick = { adding = !adding })
         }
         HLine()
         if (adding) {
-            NewItemForm(app, onDone = { adding = false })
+            NewItemForm(app, onDone = { app.adding = false })
             HLine()
         }
 
@@ -227,11 +225,14 @@ public fun InventoryScreen(
 private fun ItemRow(app: AppState, item: InventoryItem) {
     val text = strings
     val usable = !item.consumable || item.quantity > 0
+    // Bought in the shop: drawn as in the shop, and restocked only by buying.
+    val bought = cl.nheox.quests.domain.Shop.of(item)
+    val state = app.store.state.value
     CatalogueRow(
-        glyph = Glyph.BOX,
+        glyph = bought?.let { glyphOf(it) } ?: Glyph.BOX,
         tint = theme.accent,
         name = item.name,
-        description = text.itemDescription(item.consumable),
+        description = bought?.description ?: text.itemDescription(item.consumable),
         available = usable,
         price = null,
         status = when {
@@ -246,11 +247,20 @@ private fun ItemRow(app: AppState, item: InventoryItem) {
                 primary = usable,
                 enabled = usable,
                 compact = true,
-                onClick = { app.store.useItem(item.id) },
+                onClick = {
+                    app.store.useItem(item.id)
+                    when (bought?.effect) {
+                        cl.nheox.quests.domain.ConsumableEffect.Reroll -> app.freshDraw(state)
+                        null -> Unit
+                        else -> app.notify(text.itemWorking(item.name))
+                    }
+                },
             )
         },
         secondary = {
-            IconAction(Glyph.PLUS, text.actionRestock, size = 26.dp, onClick = { app.store.adjustItemStock(item.id, 1) })
+            if (bought == null) {
+                IconAction(Glyph.PLUS, text.actionRestock, size = 26.dp, onClick = { app.store.adjustItemStock(item.id, 1) })
+            }
             IconAction(Glyph.TRASH, text.actionDelete, size = 26.dp, onClick = { app.store.deleteItem(item.id) })
         },
     )
@@ -329,8 +339,16 @@ public fun ScratchpadScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.sm),
         ) {
+            val lineFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+            androidx.compose.runtime.LaunchedEffect(app.adding) {
+                if (app.adding) {
+                    lineFocus.requestFocus()
+                    app.adding = false
+                }
+            }
             Box(Modifier.weight(1f)) {
                 QuestTextField(
+                    modifier = androidx.compose.ui.Modifier.focusRequester(lineFocus),
                     value = line,
                     onValueChange = { line = it },
                     placeholder = text.scratchpadPlaceholder,

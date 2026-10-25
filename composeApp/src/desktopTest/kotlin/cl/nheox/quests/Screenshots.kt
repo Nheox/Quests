@@ -89,6 +89,7 @@ class Screenshots {
         val first = store.state.value.openQuests.maxBy { it.title.length }.id
         shot("01-standing") { app.go(Route.Standing) }
         shot("02-today") { app.goToView(QuestView.TODAY) }
+        shot("02b-upcoming") { app.goToView(QuestView.UPCOMING) }
         shot("03-all-detail") {
             app.goToView(QuestView.ALL)
             app.selectedId = first
@@ -104,6 +105,10 @@ class Screenshots {
         shot("06-skills") { app.go(Route.Skills) }
         shot("07-rewards") { app.go(Route.Rewards) }
         shot("08-inventory") { app.go(Route.Inventory) }
+        shot("08b-shop") { app.go(Route.Shop) }
+        shot("08c-profile") { app.go(Route.Profile) }
+        shot("08d-logbook") { app.goToView(QuestView.FAILED) }
+        shot("08e-skill-filter") { app.showSkill(store.state.value.skills.values.first { it.name == "Writing" }.id) }
         shot("09-insight") { app.go(Route.Insight) }
         shot("10-settings") { app.go(Route.Settings) }
         shot("11-help") { app.go(Route.Help) }
@@ -164,6 +169,16 @@ class Screenshots {
         store.createQuest(QuestDraft("Tidy the reference list", difficulty = Difficulty.VERY_LOW, skillIds = setOf(writing)))
         store.createQuest(QuestDraft("Book the room for the lab meeting", dueDate = today.plusDays(2)))
 
+        store.buy(cl.nheox.quests.domain.Shop.COFFEE)
+        store.buy(cl.nheox.quests.domain.Shop.FRESH_DRAW)
+        val coffee = store.state.value.items.values.first().id
+        store.useItem(coffee)
+        store.buy(cl.nheox.quests.domain.Shop.COFFEE)
+        store.changeProfile(cl.nheox.quests.events.FieldPatch().set(cl.nheox.quests.events.ProfileFields.DISPLAY_NAME, "Nicolás"))
+        val course = store.createQuest(QuestDraft("Genomics course", skillIds = setOf(bio)))
+        store.createQuest(QuestDraft("Problem set 4", parentId = course, dueDate = today.plusDays(3)))
+        store.createQuest(QuestDraft("Watch lecture 9", parentId = course, estimatedMinutes = 90))
+        store.completeQuest(store.createQuest(QuestDraft("Problem set 3", parentId = course)))
         store.createReward("An episode of a series", cost = 20)
         store.createReward("Coffee at the good place", cost = 35)
         store.createReward("A free evening", cost = 120)

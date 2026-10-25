@@ -477,6 +477,41 @@ public interface Strings {
     public val actionCreateSubQuest: String
     public val actionMore: String
     public val messageMarkedWorked: String
+    public val navLogbook: String
+    public val navShop: String
+    public val navProfile: String
+    public val navManual: String
+    public val sectionProjects: String
+    public val sectionRewards: String
+    public fun levelShort(level: Int): String
+    public fun todayProgress(done: Int, total: Int): String
+    public val viewList: String
+    public val viewTree: String
+    public val messageNothingUpcoming: String
+    public val messageNoSkillQuests: String
+    public fun filteredBySkill(name: String): String
+    public val shopSubtitle: String
+    public val sectionActiveNow: String
+    public val sectionForSale: String
+    public fun activeUntil(time: LocalTime): String
+    public val actionBuy: String
+    public fun boughtItem(name: String): String
+    public val profileYou: String
+    public val profileName: String
+    public val profileNameBody: String
+    public val profileRecord: String
+    public val statCompleted: String
+    public val statFailed: String
+    public val statThisWeek: String
+    public val statSkills: String
+    public val statPoints: String
+    public val statClaimed: String
+    public val statBestStreak: String
+    public val statOpen: String
+    public fun daysCount(days: Int): String
+    public val actionSeeInsight: String
+    public val actionNewNote: String
+    public fun itemWorking(name: String): String
 }
 
 public object Translations {

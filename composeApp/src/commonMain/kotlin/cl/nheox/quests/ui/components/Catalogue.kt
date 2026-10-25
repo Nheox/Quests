@@ -177,11 +177,13 @@ public fun CatalogueRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.xs),
             ) {
-                QuestIcon(Glyph.SPARK, size = 12.dp, tint = if (available) theme.progression else theme.textFaint)
+                // Prices are in points, so they wear the points' coin and
+                // teal; the gold spark means XP everywhere in the app.
+                QuestIcon(Glyph.COIN, size = 12.dp, tint = if (available) theme.accent else theme.textFaint)
                 Text(
                     price,
                     style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                    color = if (available) theme.progression else theme.textMuted,
+                    color = if (available) theme.accent else theme.textMuted,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                 )

@@ -81,7 +81,10 @@ public object Shortcuts {
         }
 
         Key.N -> {
-            app.openQuickAdd()
+            when (app.route) {
+                Route.Skills, Route.Rewards, Route.Inventory, Route.Scratchpad -> app.adding = true
+                else -> app.openQuickAdd()
+            }
             true
         }
 
@@ -116,12 +119,16 @@ public object Shortcuts {
         }
 
         Key.One -> jump(app, QuestView.TODAY)
-        Key.Two -> jump(app, QuestView.TOMORROW)
-        Key.Three -> jump(app, QuestView.OVERDUE)
-        Key.Four -> jump(app, QuestView.NEXT)
-        Key.Five -> jump(app, QuestView.PLAN)
-        Key.Six -> jump(app, QuestView.ALL)
-        Key.Seven -> jump(app, QuestView.COMPLETED)
+        Key.Two -> jump(app, QuestView.UPCOMING)
+        Key.Three -> jump(app, QuestView.ALL)
+        Key.Four -> jump(app, QuestView.REMINDERS)
+        Key.Five -> jump(app, QuestView.COMPLETED)
+        Key.Six -> jump(app, QuestView.PLAN)
+
+        Key.Seven -> {
+            app.go(Route.Shop)
+            true
+        }
 
         Key.Eight -> {
             app.go(Route.Skills)
@@ -294,7 +301,7 @@ public object Shortcuts {
             }
 
             Key.A -> {
-                app.overlay = Overlay.Suggester
+                app.openSuggester()
                 true
             }
 

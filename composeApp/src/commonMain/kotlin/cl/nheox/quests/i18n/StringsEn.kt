@@ -616,6 +616,7 @@ public object StringsEn : Strings {
         QuestView.FAILED -> "Failed"
         QuestView.NO_DUE_DATE -> "No due date"
         QuestView.REMINDERS -> "Reminders"
+        QuestView.UPCOMING -> "Upcoming"
     }
 
     override fun bucket(value: DueBucket): String = when (value) {
@@ -682,4 +683,43 @@ public object StringsEn : Strings {
 
     override val actionMore: String = "More"
     override val messageMarkedWorked: String = "Marked as worked on today"
+
+    override val navLogbook: String = "Logbook"
+    override val navShop: String = "Shop"
+    override val navProfile: String = "Profile"
+    override val navManual: String = "Manual"
+    override val sectionProjects: String = "Projects"
+    override val sectionRewards: String = "Rewards"
+    override fun levelShort(level: Int): String = "Level $level"
+    override fun todayProgress(done: Int, total: Int): String = when { total == 0 -> "Nothing due"; done == total -> "All $total done"; else -> "$done of $total done" }
+    override val viewList: String = "List"
+    override val viewTree: String = "Tree"
+    override val messageNothingUpcoming: String = "Nothing scheduled after today"
+    override val messageNoSkillQuests: String = "No open quests for this skill"
+    override fun filteredBySkill(name: String): String = "Only $name"
+
+    override val shopSubtitle: String = "Spend points on boosts inside the app. XP is never for sale."
+    override val sectionActiveNow: String = "Working now"
+    override val sectionForSale: String = "For sale"
+    override fun activeUntil(time: LocalTime): String = "until ${time.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))}"
+    override val actionBuy: String = "Buy"
+    override fun boughtItem(name: String): String = "$name is in your inventory"
+    override val profileYou: String = "You"
+    override val profileName: String = "Name"
+    override val profileNameBody: String = "Shown in the sidebar. Stays on your devices, like everything else."
+    override val profileRecord: String = "The record"
+    override val statCompleted: String = "completed"
+    override val statFailed: String = "failed"
+    override val statThisWeek: String = "done this week"
+    override val statSkills: String = "skills"
+    override val statPoints: String = "points to spend"
+    override val statClaimed: String = "rewards claimed"
+    override val statBestStreak: String = "best streak"
+    override val statOpen: String = "open now"
+    override fun daysCount(days: Int): String = if (days == 1) "1 day" else "$days days"
+    override val actionSeeInsight: String = "See the trends in Insight"
+
+    override val actionNewNote: String = "New note"
+
+    override fun itemWorking(name: String): String = "$name is working for the next two hours"
 }

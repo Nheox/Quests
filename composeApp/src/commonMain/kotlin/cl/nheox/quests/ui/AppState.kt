@@ -31,6 +31,11 @@ public sealed interface Route {
 
     public data object Inventory : Route
 
+    /** Things to buy with reward points, kept apart from the rewards the user invents. */
+    public data object Shop : Route
+
+    public data object Profile : Route
+
     public data object Scratchpad : Route
 
     public data object Insight : Route
@@ -40,7 +45,7 @@ public sealed interface Route {
     public data object Help : Route
 }
 
-private val GroupedViews = setOf(QuestView.TODAY, QuestView.OVERDUE, QuestView.ALL)
+private val GroupedViews = setOf(QuestView.TODAY, QuestView.OVERDUE, QuestView.UPCOMING, QuestView.ALL)
 
 /** The screen a [LaunchView] setting opens the app on. */
 public fun launchRoute(view: LaunchView): Route = when (view) {
@@ -92,6 +97,14 @@ public class AppState(
     public var searchOpen: Boolean by mutableStateOf(false)
         private set
 
+    /** The manual, open beside whatever is showing (F1). */
+    public var manualOpen: Boolean by mutableStateOf(false)
+        private set
+
+    public fun toggleManual() {
+        manualOpen = !manualOpen
+    }
+
     public var searchQuery: String by mutableStateOf("")
 
     public var overlay: Overlay? by mutableStateOf(null)
@@ -100,6 +113,13 @@ public class AppState(
         private set
 
     public var quickAddText: String by mutableStateOf("")
+
+    /**
+     * The "+" asked the current screen for something new — a skill, a
+     * reward, an item, a note. Each screen opens its own form while this is
+     * set and clears it when the form closes; leaving the screen clears it too.
+     */
+    public var adding: Boolean by mutableStateOf(false)
 
     /**
      * Everything but the title of the quest being added: the settings the
@@ -123,6 +143,34 @@ public class AppState(
 
     public var suggesterMinutes: Int by mutableStateOf(30)
 
+    /** Quests a Fresh draw set aside, so the suggester offers others. */
+    public var suggesterSkip: Set<String> by mutableStateOf(emptySet())
+        private set
+
+    /** "What now?": the best few open quests for the energy and time there are. */
+    public fun suggestions(state: QuestsState, count: Int = 3): List<cl.nheox.quests.domain.Suggestion> =
+        cl.nheox.quests.domain.Suggester.suggest(
+            quests = state.quests.values.filter { it.id !in suggesterSkip },
+            context = cl.nheox.quests.domain.SuggestContext(
+                energy = energy(state),
+                minutesAvailable = suggesterMinutes,
+                today = clock.today(),
+                skills = state.skills,
+            ),
+            count = count,
+        )
+
+    public fun openSuggester() {
+        suggesterSkip = emptySet()
+        overlay = Overlay.Suggester
+    }
+
+    /** A Fresh draw from the shop: the current picks step aside for the next ones. */
+    public fun freshDraw(state: QuestsState) {
+        suggesterSkip = suggesterSkip + suggestions(state).map { it.quest.id }
+        overlay = Overlay.Suggester
+    }
+
     /**
      * The Plan branches folded away. Here rather than in the Plan screen so the
      * arrow keys walk the same rows the tree shows, and so a branch stays
@@ -140,10 +188,31 @@ public class AppState(
      */
     public var pendingFolder: String? by mutableStateOf(null)
 
+    /**
+     * The skill a list is narrowed to, from a skill in the sidebar; null
+     * shows every quest. Cleared by going anywhere else, so a list is never
+     * quietly filtered by a choice made in another place.
+     */
+    public var skillFilter: String? by mutableStateOf(null)
+        private set
+
     public val currentView: QuestView?
         get() = (route as? Route.Quests)?.view
 
+    /** All, narrowed to one skill's open quests; again to clear it. */
+    public fun showSkill(id: String) {
+        val clearing = skillFilter == id && currentView == QuestView.ALL
+        go(Route.Quests(QuestView.ALL))
+        skillFilter = if (clearing) null else id
+    }
+
+    public fun clearSkillFilter() {
+        skillFilter = null
+    }
+
     public fun go(route: Route) {
+        skillFilter = null
+        adding = false
         this.route = route
         (route as? Route.Quests)?.let { sort = Views.defaultSort(it.view) }
         // Standing has no cursor. A selection carried in from a list would stay
@@ -227,7 +296,7 @@ public class AppState(
      */
     public fun defaultDueDate(): java.time.LocalDate? = when (currentView) {
         QuestView.TODAY -> clock.today()
-        QuestView.TOMORROW -> clock.today().plusDays(1)
+        QuestView.TOMORROW, QuestView.UPCOMING -> clock.today().plusDays(1)
         else -> null
     }
 
@@ -292,7 +361,12 @@ public class AppState(
         if (view == QuestView.PLAN && !searching) {
             return flatten(state, planCollapsed, clock).map { it.quest }
         }
-        val pool = if (searching) search(state, query) else Views.filter(view, state.quests.values, clock)
+        val skill = skillFilter
+        val pool = when {
+            searching -> search(state, query)
+            skill != null -> Views.filter(view, state.quests.values, clock).filter { skill in it.skillIds }
+            else -> Views.filter(view, state.quests.values, clock)
+        }
         val sorted = Sorting.sort(pool, sort, state.skills, randomSeed, clock)
         return if (grouped(view)) Sorting.groupByDue(sorted, clock).values.flatten() else sorted
     }
@@ -300,14 +374,14 @@ public class AppState(
     /**
      * Whether a list shows its quests under due-date headings.
      *
-     * Today's filter is "due today or earlier", so it genuinely contains two
-     * kinds of thing and the headings earn their place under a plain sort.
-     * Priority and random are the two sorts grouping would fight: priority
-     * already weighs how late a quest is against everything else and places
-     * pins at the very top and bottom.
+     * Today holds what is late and what is due, Upcoming the days ahead, All
+     * everything, so each splits into kinds worth a heading — Overdue in red
+     * above Today, Tomorrow above This week. Inside a heading the list keeps
+     * its own order, priority by default. Random is the one sort the headings
+     * would fight, since it promises no order at all.
      */
     public fun grouped(view: QuestView): Boolean =
-        view in GroupedViews && sort.key != SortKey.RANDOM && sort.key != SortKey.PRIORITY
+        view in GroupedViews && sort.key != SortKey.RANDOM
 
     /** Folds or unfolds a Plan branch. */
     public fun setCollapsed(id: String, collapsed: Boolean) {
@@ -351,7 +425,10 @@ public class AppState(
         }
     }
 
-    public fun energy(state: QuestsState): Int = Energy.current(state.profile, clock.localNow().toLocalTime())
+    /** Energy as the schedule or the manual setting has it, plus any coffee still working. */
+    public fun energy(state: QuestsState): Int =
+        (Energy.current(state.profile, clock.localNow().toLocalTime()) +
+            cl.nheox.quests.domain.Shop.energyBonus(state.items.values, clock.now())).coerceIn(0, 100)
 
     /** Moves the cursor, keeping it inside the list. */
     public fun moveCursor(list: List<Quest>, delta: Int) {
@@ -385,6 +462,8 @@ public class AppState(
     public fun escape() {
         when {
             overlay != null -> overlay = null
+            manualOpen -> manualOpen = false
+            adding -> adding = false
             quickAddOpen -> closeQuickAdd()
             searchOpen -> closeSearch()
             marked.isNotEmpty() -> clearMarks()

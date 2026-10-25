@@ -86,7 +86,7 @@ public fun commands(
 
     out += Command(text.actionNewQuest, Glyph.PLUS, "Ctrl+N", text.sectionQuests) { app.openQuickAdd() }
     out += Command(text.actionSearch, Glyph.SEARCH, "Ctrl+F", text.sectionQuests) { app.openSearch() }
-    out += Command(text.actionWhatNow, Glyph.TARGET, "A", text.sectionQuests) { app.overlay = Overlay.Suggester }
+    out += Command(text.actionWhatNow, Glyph.TARGET, "A", text.sectionQuests) { app.openSuggester() }
     out += Command(text.actionPickRandom, Glyph.SHUFFLE, "R", text.sectionQuests) {
         app.selectRandom(app.visibleQuests(state))
     }

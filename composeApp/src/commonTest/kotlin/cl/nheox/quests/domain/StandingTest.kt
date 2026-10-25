@@ -235,9 +235,9 @@ class StandingTest {
     fun `a quest asked for from Standing opens in the list that holds it`() {
         assertEquals(QuestView.TODAY, Views.home(quest("x", due = today), clock))
         assertEquals(QuestView.TODAY, Views.home(quest("x", due = today.minusDays(4)), clock))
-        assertEquals(QuestView.TOMORROW, Views.home(quest("x", due = today.plusDays(1)), clock))
-        assertEquals(QuestView.NEXT, Views.home(quest("x", due = today.plusDays(9)), clock))
-        assertEquals(QuestView.NO_DUE_DATE, Views.home(quest("x"), clock))
+        assertEquals(QuestView.UPCOMING, Views.home(quest("x", due = today.plusDays(1)), clock))
+        assertEquals(QuestView.UPCOMING, Views.home(quest("x", due = today.plusDays(9)), clock))
+        assertEquals(QuestView.ALL, Views.home(quest("x"), clock))
         assertEquals(QuestView.COMPLETED, Views.home(quest("x", state = QuestState.DONE), clock))
         assertEquals(QuestView.FAILED, Views.home(quest("x", state = QuestState.FAILED), clock))
     }
