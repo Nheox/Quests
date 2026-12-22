@@ -1,8 +1,6 @@
 package cl.nheox.quests.ui
 
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.use
 import cl.nheox.quests.i18n.StringsEn
 import cl.nheox.quests.projection.WithStore
 import cl.nheox.quests.ui.theme.QuestsTheme
@@ -18,7 +16,7 @@ class ManualPaneTest : WithStore() {
     @Test
     fun `a topic that a search unfolded folds with a click, and unfolds with the next`() {
         val app = AppState(store, clock)
-        ImageComposeScene(344, 700) {
+        Scene(344, 700) {
             QuestsTheme(dark = false, strings = StringsEn) { ManualPane(app, Commands(app, state, NoActions, StringsEn)) }
         }.use {
             it.settle()

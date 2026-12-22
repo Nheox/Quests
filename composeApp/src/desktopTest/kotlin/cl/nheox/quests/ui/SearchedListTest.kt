@@ -1,10 +1,8 @@
 package cl.nheox.quests.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.use
 import cl.nheox.quests.i18n.StringsEn
 import cl.nheox.quests.projection.WithStore
 import cl.nheox.quests.ui.components.PickerOption
@@ -24,7 +22,7 @@ class SearchedListTest : WithStore() {
     /** Over one of the lines, below the search field. */
     private val overAList = Offset(150f, 200f)
 
-    private fun window(content: @Composable () -> Unit, work: ImageComposeScene.() -> Unit) = ImageComposeScene(320, 420) {
+    private fun window(content: @Composable () -> Unit, work: Scene.() -> Unit) = Scene(320, 420) {
         QuestsTheme(dark = false, strings = StringsEn, clock = clock, content = content)
     }.use {
         it.settle()
@@ -32,7 +30,7 @@ class SearchedListTest : WithStore() {
         it.strike(Key.Enter)
     }
 
-    private fun picked(work: ImageComposeScene.() -> Unit): String? {
+    private fun picked(work: Scene.() -> Unit): String? {
         var picked: String? = null
         window(
             {
@@ -83,7 +81,7 @@ class SearchedListTest : WithStore() {
 
     @Test
     fun `one that moves takes it, and the keys go on from there`() {
-        fun ImageComposeScene.movePointer() {
+        fun Scene.movePointer() {
             pointTo(overAList)
             pointTo(overAList + Offset(1f, 0f))
         }

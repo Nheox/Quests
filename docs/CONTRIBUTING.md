@@ -76,7 +76,10 @@ Run a single class with:
 ./gradlew :composeApp:desktopTest --tests '*ReplayTest*'
 ```
 
-Two of them check nothing and only run when asked. `Screenshots` draws every
+A test that needs a window uses `Scene`, which has a clock, a pointer and a keyboard
+of its own and needs no screen.
+
+Two of the tests check nothing and only run when asked. `Screenshots` draws every
 screen, for looking at a change, and `Measure` times the slow paths:
 
 ```sh

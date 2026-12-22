@@ -1,12 +1,7 @@
 package cl.nheox.quests
 
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerButton
-import androidx.compose.ui.input.pointer.PointerButtons
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.use
 import cl.nheox.quests.domain.Clock
 import cl.nheox.quests.domain.Difficulty
 import cl.nheox.quests.domain.Fear
@@ -27,6 +22,7 @@ import cl.nheox.quests.ui.AppState
 import cl.nheox.quests.ui.Overlay
 import cl.nheox.quests.ui.QuestsApp
 import cl.nheox.quests.ui.Route
+import cl.nheox.quests.ui.Scene
 import cl.nheox.quests.ui.planner.PlanSlot
 import cl.nheox.quests.ui.planner.planSelect
 import java.nio.file.Files
@@ -85,26 +81,18 @@ class Screenshots {
         )
         val only = System.getenv("QUESTS_SHOTS_ONLY")?.toRegex()
 
-        fun shot(name: String, width: Int = 1440, height: Int = 900, then: ImageComposeScene.() -> Unit = {}, setUp: () -> Unit) {
+        fun shot(name: String, width: Int = 1440, height: Int = 900, then: Scene.() -> Unit = {}, setUp: () -> Unit) {
             app.overlay = null
             app.closeQuickAdd()
             app.dismissMessage()
             setUp()
             if (only != null && !only.containsMatchIn(name)) return
-            ImageComposeScene(width * 3 / 2, height * 3 / 2, Density(1.5f)) {
+            Scene(width * 3 / 2, height * 3 / 2, density = 1.5f) {
                 QuestsApp(app = app, actions = actions, darkTheme = System.getenv("QUESTS_LIGHT") == null)
-            }.use { scene ->
-                var time = 0L
-                fun settle() = repeat(8) {
-                    scene.render(time)
-                    time += 200_000_000L
-                }
-                settle()
-                scene.then()
-                settle()
-                val image = scene.render(time)
-                val data = requireNotNull(image.encodeToData()) { "could not encode $name" }
-                Files.write(out.resolve("$name.png"), data.bytes)
+            }.use {
+                it.settle()
+                it.then()
+                Files.write(out.resolve("$name.png"), it.picture())
             }
         }
 
@@ -172,12 +160,7 @@ class Screenshots {
             app.openSearch()
             app.searchQuery = "the"
         }
-        shot("16-menu", then = {
-            val at = Offset(560f, 420f)
-            sendPointerEvent(PointerEventType.Move, at)
-            sendPointerEvent(PointerEventType.Press, at, buttons = PointerButtons(isSecondaryPressed = true), button = PointerButton.Secondary)
-            sendPointerEvent(PointerEventType.Release, at, button = PointerButton.Secondary)
-        }) { app.goToView(QuestView.WEEK) }
+        shot("16-menu", then = { click(Offset(560f, 420f), PointerButton.Secondary) }) { app.goToView(QuestView.WEEK) }
         shot("17-undo", then = { app.complete(listOf(quest("Order primers").id)) }) { app.goToView(QuestView.WEEK) }
         // The smallest window the app is meant for.
         for ((name, route) in listOf("standing" to Route.Standing, "skills" to Route.Skills, "rewards" to Route.Rewards, "insight" to Route.Insight, "settings" to Route.Settings, "profile" to Route.Profile)) {

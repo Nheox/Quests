@@ -1,9 +1,7 @@
 package cl.nheox.quests.ui
 
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.use
 import cl.nheox.quests.i18n.StringsEn
 import cl.nheox.quests.projection.QuestDraft
 import cl.nheox.quests.projection.WithStore
@@ -56,13 +54,13 @@ class NarrowWindowTest : WithStore() {
     /** How wide the button in a bar of this width is drawn. */
     private fun buttonIn(bar: Int, title: String): Int {
         var width = 0
-        ImageComposeScene(bar, 60) {
+        Scene(bar, 60) {
             QuestsTheme(dark = false, strings = StringsEn, clock = clock) {
                 ScreenHeader(title) {
                     QuestButton("New quest", {}, Modifier.onSizeChanged { width = it.width }, Glyph.PLUS, shrinks = true)
                 }
             }
-        }.use { it.render() }
+        }.use { it.settle() }
         return width
     }
 

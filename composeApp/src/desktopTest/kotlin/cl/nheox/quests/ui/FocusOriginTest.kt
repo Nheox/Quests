@@ -1,10 +1,8 @@
 package cl.nheox.quests.ui
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.use
 import cl.nheox.quests.i18n.StringsEn
 import cl.nheox.quests.ui.components.FocusArea
 import cl.nheox.quests.ui.components.FocusOrigin
@@ -28,7 +26,7 @@ class FocusOriginTest {
     private val beside = Offset(190f, 110f)
 
     /** Two buttons, one under the other. */
-    private fun window(work: ImageComposeScene.() -> Unit) = ImageComposeScene(200, 120) {
+    private fun window(work: Scene.() -> Unit) = Scene(200, 120) {
         QuestsTheme(dark = false, strings = StringsEn) {
             FocusArea(origin = origin) {
                 Column {

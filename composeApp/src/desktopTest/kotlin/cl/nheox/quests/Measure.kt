@@ -1,8 +1,5 @@
 package cl.nheox.quests
 
-import androidx.compose.ui.ImageComposeScene
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.use
 import cl.nheox.quests.domain.Clock
 import cl.nheox.quests.domain.Difficulty
 import cl.nheox.quests.domain.Fear
@@ -19,6 +16,7 @@ import cl.nheox.quests.projection.QuestStore
 import cl.nheox.quests.ui.AppActions
 import cl.nheox.quests.ui.AppState
 import cl.nheox.quests.ui.QuestsApp
+import cl.nheox.quests.ui.Scene
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -77,10 +75,9 @@ class Measure {
             copyText = { true },
         )
         app.goToView(QuestView.ALL)
-        var time = 0L
         val start = System.nanoTime()
-        ImageComposeScene(2880, 1800, Density(2f)) { QuestsApp(app, actions) }.use { scene ->
-            fun frame() = millis { scene.render(time); time += 16_000_000L }
+        Scene(2880, 1800, density = 2f) { QuestsApp(app, actions) }.use { scene ->
+            fun frame() = millis { scene.frame(16) }
             frame()
             report("build and draw All the first time, ms", listOf((System.nanoTime() - start) / 1_000_000.0))
             repeat(60) { frame() }

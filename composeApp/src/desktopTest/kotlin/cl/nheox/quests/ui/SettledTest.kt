@@ -4,37 +4,24 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.ImageComposeScene
-import androidx.compose.ui.use
 import cl.nheox.quests.ui.components.settled
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** What the details beside a list follow while the cursor runs down it. */
-@OptIn(ExperimentalCoroutinesApi::class)
 class SettledTest {
-    private val time = TestCoroutineScheduler()
     private var value by mutableStateOf(0)
     private val seen = mutableListOf<Int>()
 
-    private fun watch(steps: ImageComposeScene.() -> Unit) =
-        ImageComposeScene(width = 10, height = 10, coroutineContext = StandardTestDispatcher(time)) {
-            val shown = settled(value)
-            SideEffect { if (seen.lastOrNull() != shown) seen += shown }
-        }.use { scene ->
-            scene.pass(1_000)
-            scene.steps()
-        }
-
-    private fun ImageComposeScene.pass(millis: Long) {
-        repeat((millis / FRAME).toInt()) {
-            time.advanceTimeBy(FRAME)
-            render(time.currentTime * 1_000_000)
-        }
+    private fun watch(steps: Scene.() -> Unit) = Scene(width = 10, height = 10) {
+        val shown = settled(value)
+        SideEffect { if (seen.lastOrNull() != shown) seen += shown }
+    }.use {
+        it.pass(1_000)
+        it.steps()
     }
+
+    private fun Scene.pass(millis: Long) = repeat((millis / FRAME).toInt()) { frame(FRAME) }
 
     @Test
     fun `one change is followed at once`() = watch {
