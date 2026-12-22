@@ -40,10 +40,20 @@ window() { # <owner> <name>
 alone() { within 20 screencapture -x -o -l "$(number "$1")" "$out/$2.png" && exact "$out/$2.png" "$2"; } # nothing but the window
 appearance() { events "tell appearance preferences to set dark mode to $1"; sleep 3; }
 running() { pgrep -fl 'Quests.app/Contents/MacOS/Quests' | tr '\n' ';'; }
-ejected() {
-  local at; sleep 4; at=$(mount | grep -i quests | grep -v "$RUNNER_TEMP/old" | sed 's/.* on \(.*\) (.*/\1/')
-  if [ -z "$at" ]; then say "EJECTED"; return; fi
-  say "STILL MOUNTED: $at"; ps -axo pid,ppid,pgid,args | grep -i '[e]ject\|[h]diutil'; hdiutil detach "$at"
+mounted() { mount | grep -i quests | grep -v "$RUNNER_TEMP/old" | sed 's/.* on \(.*\) (.*/\1/'; }
+ejected() { # until the image is put away, and who keeps it if that takes long
+  local n at; for n in $(seq 1 70); do
+    at=$(mounted); [ -z "$at" ] && { say "EJECTED after about $n s"; return; }
+    case $n in 5|15|30|60) say "still mounted: $at"; ps -axo pid,pgid,args | grep '[ ]eject [0-9]'; sudo lsof +f -- "$at" 2> /dev/null | cut -c1-200 | head -8 ;; esac
+    sleep 1
+  done
+  say "STILL MOUNTED: $at"; diskutil eject "$at"
+}
+# The line, as somebody types it. A runner's desktop is not always up to opening Terminal.
+line() {
+  local n; open -a Terminal "$RUNNER_TEMP/line.command"
+  for n in $(seq 1 40); do [ -n "$(where Terminal)" ] && return; sleep 1; done
+  say "NO TERMINAL here, so without it"; bash "$RUNNER_TEMP/line.command"
 }
 install() { # presses the button and waits until the app has its place
   local n; perl -MTime::HiRes=time -e 'printf "== pressed at %.2f\n", time'; events 'key code 36'
@@ -54,7 +64,8 @@ install() { # presses the button and waits until the app has its place
 say "$(sw_vers -productName) $(sw_vers -productVersion) $(sw_vers -buildVersion), $(uname -m)"
 say "Gatekeeper: $(spctl --status 2>&1 | tr '\n' ' '), $(csrutil status 2>&1)"
 clang -w -fobjc-arc -framework Foundation -framework CoreGraphics -o "$RUNNER_TEMP/retina" .github/try/retina.m
-"$RUNNER_TEMP/retina" & sleep 8
+# Intel with macOS 26 had no Dock and no icons with it.
+case "$(uname -m) $(sw_vers -productVersion)" in "x86_64 26"*) ;; *) "$RUNNER_TEMP/retina" & sleep 8 ;; esac
 sed "s#^from=.*#from=file://$files#" packaging/macos/install.sh > "$RUNNER_TEMP/install.sh"
 printf '#!/bin/zsh\ncurl -fsSL "file://%s/install.sh" | bash\n' "$RUNNER_TEMP" > "$RUNNER_TEMP/line.command"; chmod +x "$RUNNER_TEMP/line.command"
 image=$(ls "$files"/*-"$(uname -m)".dmg)
@@ -75,7 +86,7 @@ within 20 osascript -e 'tell application "Finder" to close every window'
 hdiutil detach /Volumes/Quests
 
 say "2. the line, in Terminal"
-open -a Terminal "$RUNNER_TEMP/line.command"; await Quests
+line; await Quests
 say "windows: $(windows | tr '\n' ' ')"
 say "mounted: $(mount | grep -i quests)"
 screen 2-line
@@ -114,7 +125,7 @@ within 120 osascript -e "tell application \"Finder\" to duplicate (POSIX file \"
 before=$(codesign -dvvv /Applications/Quests.app 2>&1 | grep '^CDHash=')
 open /Applications/Quests.app; await Quests; old=$(number Quests)
 say "running: $(running) $before"
-open -a Terminal "$RUNNER_TEMP/line.command"
+line
 for n in $(seq 1 60); do [ "$(number Quests)" != "$old" ] && break; sleep 1; done; sleep 4
 say "running: $(running)"
 window Quests 5-update
