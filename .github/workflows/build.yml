@@ -297,6 +297,18 @@ jobs:
           fi
           echo "QUESTS_VERSION=$version" >> "$GITHUB_ENV"
 
+      # The app comes with its classes already loaded, which is worth about a
+      # second at every launch (packaging/macos/README.md). When something is
+      # amiss with them Java leaves them aside without a word, and the app is
+      # only slow. -Xshare:on makes that an error. They are for an app in its
+      # usual place, so it has to be put there first.
+      - name: Check the installed app uses its stored classes
+        timeout-minutes: 2
+        run: |
+          ditto "$APP" /Applications/Quests.app
+          JAVA_TOOL_OPTIONS=-Xshare:on /Applications/Quests.app/Contents/MacOS/Quests --version
+          rm -rf /Applications/Quests.app
+
       - name: Unmount the disk image
         if: always() && steps.mount.outcome != 'skipped'
         run: |

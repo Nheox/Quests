@@ -10,9 +10,11 @@
 // script `java.*` collides with Gradle's own `java` extension accessor.
 import org.gradle.process.ExecOperations
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Duration
 import javax.inject.Inject
 
 plugins {
@@ -132,7 +134,7 @@ compose.desktop {
 
             packageName = "quests"
             packageVersion = questsVersion
-            description = "A local-first gamified quest tracker for real life."
+            description = "A local-first gamified planner for real life."
             copyright = "Copyright (C) 2026 Quests contributors. Licensed under the GNU GPLv3."
             vendor = "Quests"
             licenseFile.set(rootProject.file("LICENSE"))
@@ -158,7 +160,7 @@ compose.desktop {
                 // No custom installationPath on purpose. jpackage only creates the
                 // /usr/bin/<app> symlink for its own default layout, and without
                 // that symlink `quests --capture` is not on PATH — which would
-                // break the entire global quick-capture mechanism (§8.3), since a
+                // break the entire global quick-capture mechanism (§8.6), since a
                 // desktop keybinding runs exactly that command.
             }
 
@@ -205,7 +207,7 @@ compose.desktop {
  *  1. **`/usr/bin/quests`.** jpackage installs under `/opt/quests` and never
  *     puts the launcher on `PATH`. Without that symlink `quests --capture` does
  *     not resolve — and since a desktop keybinding runs exactly that command,
- *     global quick capture (§8.3) would be broken for anyone installing from the
+ *     global quick capture (§8.6) would be broken for anyone installing from the
  *     package.
  *  2. **A desktop entry in the standard location.** jpackage leaves its
  *     generated `.desktop` inside `/opt`. Debian convention is to ship the file
@@ -327,6 +329,28 @@ val finalizeDebPackage by tasks.registering(FinalizeDebPackage::class) {
 
 tasks.matching { it.name == "packageDeb" }.configureEach {
     finalizedBy(finalizeDebPackage)
+}
+
+/** What [ExecOperations] needs to reach a task that has no class of its own. */
+interface Commands {
+    @get:Inject
+    val exec: ExecOperations
+}
+
+// What the plugin leaves undone in the Mac app: packaging/macos/README.md. Part
+// of building the app, so that whatever is made from it has it too: the .dmg,
+// and `runDistributable`.
+if (System.getProperty("os.name").startsWith("Mac")) {
+    tasks.withType<AbstractJPackageTask>().matching { it.targetFormat == TargetFormat.AppImage }.configureEach {
+        val script = rootProject.file("packaging/macos/finish-app.sh")
+        val app = destinationDir.dir(packageName.map { "$it.app" })
+        val commands = objects.newInstance<Commands>()
+        inputs.file(script)
+        timeout.set(Duration.ofMinutes(10))
+        doLast {
+            commands.exec.exec { commandLine(script.path, app.get().asFile.path) }
+        }
+    }
 }
 
 tasks.withType<Test>().configureEach {
