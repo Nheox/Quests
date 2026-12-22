@@ -143,7 +143,10 @@ public object MacInstall {
     }
 
     private fun run(vararg command: String): Boolean = runCatching {
-        val process = ProcessBuilder(*command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+        val builder = ProcessBuilder(*command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD)
+        // This app's launcher sets it, to the disk image. The installed app would inherit it and take its libraries from there.
+        builder.environment().remove("DYLD_LIBRARY_PATH")
+        val process = builder.start()
         process.waitFor(OPEN_SECONDS, TimeUnit.SECONDS) && process.exitValue() == 0
     }.getOrDefault(false)
 
