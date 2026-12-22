@@ -1,9 +1,25 @@
-# Quests — Feature Specification v0.6
+# Quests — Feature Specification v0.7
 
-An open-source, local-first gamified quest tracker for **macOS and Linux desktop**,
+An open-source, local-first gamified planner for **macOS and Linux desktop**,
 inspired by the discontinued LifeRPG. This document is the independent
 specification the project builds from. It describes *what* the app does and
 *why*, in its own terms.
+
+Changelog from v0.6:
+
+- **Planning is the centre again.** A planner, specified in §7.2: the next seven
+  days side by side, the quests without a day beside them, and how full each
+  day is. The app opens on it.
+- **Upcoming** is the planner as a list, and no longer a place of its own.
+  **Standing** is behind the card at the top of the sidebar (§7.2, §7.5).
+- **The menu bar is the system's**, on macOS. On Linux the same commands are in
+  the palette, the right-click menus and the manual, and not in a bar inside
+  the window (§7.4).
+- **Undo** also takes back a move to another day. Skills, rewards and items
+  cannot be brought back, so deleting one asks first (§7.1).
+- **Nothing waits for the disk**: §7.6 says what follows in the background, and
+  §8.5 what the packages do about the time it takes to start.
+- Motion has two durations instead of three (§7.6).
 
 Changelog from v0.5:
 
@@ -164,7 +180,7 @@ Quest
   dueAt        : Instant?          // date, optionally with time
   repetition   : Repetition?
   parentId     : Quest.id?         // hierarchy
-  manualOrder  : Int?              // null unless the user has dragged it
+  manualOrder  : Int?              // null unless the user has pinned it
   state        : OPEN | DONE | FAILED
   completedAt, lastWorkedAt : Instant?
   rewardBonus  : Int?              // optional hand-set extra, §7.2
@@ -306,7 +322,8 @@ no point penalty, ever. A tracker that fines the user for honesty gets lied to.
 
 ### 5.6 Priority score (automatic ordering)
 
-The default order of every quest list. Recomputed on read; never stored.
+The default order of every quest list, and of a day in the planner once its
+timed quests have come first (§7.2). Recomputed on read; never stored.
 
 ```
 urgencyW = [0, 1, 2, 4, 7]              // Whenever … Critical
@@ -471,9 +488,10 @@ design avoids.
 UI draws: replaying every event in HLC order into in-memory objects.
 
 No database in v1. For a personal quest list — thousands of quests, tens of
-thousands of events — a full replay takes milliseconds, and it happens once at
-launch. A persisted index (SQLDelight) is added **only** if replay measurably
-stops being fast enough, and the event log stays the source of truth either way.
+thousands of events — a full replay takes well under a second, and it happens
+once at launch ([measured](ARCHITECTURE.md#performance)). A persisted index
+(SQLDelight) is added **only** if replay measurably stops being fast enough, and
+the event log stays the source of truth either way.
 
 The test that protects all of this is in §8.7: given the same logs, the
 projection must come out identical every single time, regardless of what order
@@ -487,8 +505,10 @@ log behind that point. On the next launch, loading means reading the newest
 snapshot plus whatever events came after it.
 
 Because a device only ever compacts *its own* log, this needs no coordination
-and cannot race another device. Deferred until after M1; the log is small until
-the app has been used for months.
+and cannot race another device. A snapshot holds what this device wrote, so
+lines the app could not read, and lines another device signed (a log copied to a
+new computer has them), stay in the log. Deferred until after M1; the log is
+small until the app has been used for months.
 
 ### 6.7 Note on specific sync tools
 
@@ -521,16 +541,22 @@ nothing is written until it is confirmed; closing the draft leaves no trace.
 Adding a sub-quest uses the same draft, already linked to its parent, so a
 quest can never collect empty children.
 
-**Deleting and failing are different acts.** A row's remove button deletes the
-quest and its sub-quests, offering undo. Failing is a verdict on the quest,
-recorded in its history, and is only offered in the quest's pane, from the
-menu, and on its key. Difficulty / fear /
-urgency. Estimated duration. Due date, optionally with a time. Free-text notes
-with Markdown. Many-to-many skill links, with batch assignment across a
-selection. Hierarchy: break into sub-quests, re-parent, promote to top level,
-export a branch. Reschedule shortcuts (today, tomorrow, +1 week, +1 month, next
-repetition, pick date, pick time, clear due date). Bulk operations on a
-multi-selection, including bulk reschedule of overdue items with a review step.
+**Deleting and failing are different acts.** Deleting removes the quest and its
+sub-quests. Failing is a verdict on the quest, recorded in its history. Each has
+its own key and its own place in the quest's menu; only failing has a button,
+beside *Complete* in the quest's details.
+
+**Undo takes back the last of them**, be it one quest or twenty: completing,
+failing, deleting, moving to another day, moving in the tree, skipping to the
+next repetition, claiming a reward. Skills, rewards and things in the inventory
+have no way back, so deleting one of those asks first and says what goes with it.
+
+**A quest holds** difficulty, fear and urgency; an estimated duration; a due
+date, optionally with a time; free-text notes with Markdown; any number of
+skills, assignable across a selection; and its place in the hierarchy: break
+into sub-quests, re-parent, promote to top level, export a branch. Reschedule
+shortcuts (today, tomorrow, +1 week, +1 month, next repetition, pick a day, no
+day). Finishing, moving, rating and deleting work on a whole selection as well.
 Search. Pick a random open quest. Copy a quest as text.
 
 **Repetition**, in plain terms: a repeating quest is one that comes back. Mark
@@ -546,31 +572,56 @@ view: name, created, updated, due date, difficulty, fear, urgency, duration, XP,
 XP-to-next-level, last worked, date completed, priority, random — each
 direction. Manual pinning as an override (§5.6).
 
-### 7.2 Views and progression
+### 7.2 The planner, the lists and progression
 
-**Views.** Standing (§7.5), and five quest lists, each answering one question so
-that no quest appears in two of them by default:
+**The planner** is the app's main surface, and what it opens on. It answers one
+question: what goes on which day, and does it fit?
+
+- **Seven days, side by side**, from today on. They roll, rather than follow the
+  calendar week, so that on a Friday there is still a week to plan. Earlier
+  and later weeks are a page away.
+- **Unscheduled quests beside them**, most pressing first. Planning is dragging a
+  quest to its day, one or a whole selection, or the same with the keyboard.
+- **How full a day is**, as a bar over it: the estimates of its quests against
+  eight hours, amber once they come to more. A quest without an estimate counts
+  as the 30 minutes its payout already assumes (§5.2), and the total then says
+  that it is rough. No work counts twice: a quest without an estimate adds
+  nothing when its sub-quests are there to count, or when its parent has an
+  estimate that covers it.
+- **Within a day**, quests with a time come first, by the clock, and the rest
+  follow by priority (§5.6). Late quests wait at the top of today, to be moved one
+  by one or all at once. What was finished stays at the foot of its day.
+- **Adding is typing**: a line under any day takes the quick-add shorthand (§7.4)
+  and stays open for the next.
+- A quest's details open beside the week, never over it.
+
+**The lists** each answer one other question:
 
 | List | Holds |
 |---|---|
+| Upcoming | The planner as one list: open quests dated after today, under day headings |
 | Today | Open quests due today or earlier; late ones under an *Overdue* heading |
-| Upcoming | Open quests dated after today, under day headings |
-| All | Every open quest, as a list or as the tree (formerly Plan) |
+| All | Every open quest, as a list or as the tree |
 | Reminders | Open quests with a reminder still to come |
 | Logbook | Finished quests, completed or failed |
 
-**The sidebar.** The app's main surface. Besides the five lists it shows today's
-progress, energy and the point balance (opening Standing); **Projects**, meaning
-every top-level quest with sub-quests, with its progress; the strongest skills
-with their level, each a filter; and Rewards, Shop and Inventory as separate
-entries. Profile, Settings and the manual sit at its foot.
+Beside a list, until a quest in it is chosen, stand the suggester's picks (§7.4)
+and how full the next seven days are.
+
+**The sidebar** is the way around. It has the planner and the lists; today's
+progress and energy, which open Standing (§7.5); **Projects**, meaning every
+top-level quest with sub-quests, with its progress; the strongest skills with
+their level, each a filter; and Rewards, Shop and Inventory as separate entries.
+The profile with the point balance, Settings and the manual sit at its foot. It
+folds away, and does so by itself in a small window. Brought back there, it lies
+over the page until something is chosen in it.
 
 **Reminders.** Multiple per quest, as offsets before the due time or at an
 absolute time, plus a dedicated pending-reminders list. Delivered as **native
-desktop notifications**. Honest limitation while the tray is deferred (§7.4):
-notifications fire only while the app is running, so the Standing screen's
-overdue summary at launch is the safety net, and the optional `.ics` export
-(§7.5) is there for anyone who wants alerts to reach a phone.
+desktop notifications** that say when the quest is and how long it takes. Honest
+limitation: they fire only while the app is running, which the tray (§7.4) is
+there for. Late quests at the top of the planner are the safety net, and the
+`.ics` export (§7.5) is there for anyone who wants alerts to reach a phone.
 
 **Progression.** XP on completion distributed to linked skills. Derived levels
 with a level-up moment. Reward points as a separate currency (§5.5). Rewards —
@@ -632,27 +683,43 @@ actually used is recorded in `NOTICE` with its licence text.
   date, skill, urgency and duration in one line.
 - **Command palette.** `Ctrl/Cmd-K` for every action, with the action's shortcut
   shown beside it.
-- **Native window menus.** A real menu bar — File, Edit, Quest, View, Go, Help —
-  in the window on Linux and in the system menu bar on macOS. Every command in
-  the app appears in it, which makes the app discoverable without a tour and
-  gives the shortcuts somewhere canonical to live. Sketch:
+- **One list of commands.** File, Edit, Quest, View, Go, Window and Help hold
+  every command in the app, each written once with its key. Everything else is
+  made from that list, so nothing can disagree with it:
 
   ```
-  File   New Quest · New Skill · Open Data Folder · Export… · Settings · Quit
-  Edit   Undo · Redo · Cut/Copy/Paste · Find · Select All
-  Quest  Complete · Fail · Reopen · Reschedule ▸ · Break into Sub-quests ·
-         Assign Skills ▸ · Pin Order · Duplicate · Delete
-  View   Standing · Today · Tomorrow · Overdue · Plan · All · Completed ·
-         Sort ▸ · Show Shortcut Hints · Theme ▸
-  Go     Skills · Rewards · Shop · Inventory · The Room · Stats · Scratchpad
-  Help   Manual · Keyboard Reference · About
+  File    New quest · Quick capture · Export now · Open folder · Reload from disk ·
+          Compact logs · Close window · Quit
+  Edit    Undo · Search · Select all · Command palette
+  Quest   Complete · Fail · Reopen · Mark as worked on · Plan for ▸ · Rate ▸ ·
+          Skills… · Organise ▸ · Duplicate · Copy as text · Export branch ·
+          Select · Delete
+  View    Sidebar · Full screen · This, previous and next week · Unscheduled ·
+          What now? · Pick a random quest · Sort by ▸ · Expand and collapse all
+  Go      Planner · the lists · Standing · Skills · Insight · Scratchpad ·
+          Rewards · Shop · Inventory · Profile · Settings
+  Window  Minimise · Zoom
+  Help    Manual
   ```
 
+  On macOS it is the system's menu bar, native, which stays when the window is
+  closed. On Linux there is no bar in the window: the command palette holds the
+  same list, a quest's menu is behind a right-click and the *⋮* in its details,
+  and the manual ends with every key. A bar drawn inside the window took a strip
+  of the week on every screen to repeat what was already there.
 - **Full keyboard navigation with visible shortcuts.** Every action reachable
   without the mouse, and every shortcut *shown* where the action is: dimmed,
   right-aligned key hints in menus and the command palette; a hint badge on
-  focused buttons; and holding `Ctrl`/`Cmd` for half a second reveals every
-  available shortcut on screen at once, as a quiet overlay. Toggleable in View.
+  buttons reached with `Tab`; and holding `Ctrl`/`Cmd` for half a second reveals
+  every available shortcut on screen at once, as a quiet overlay. Commands are
+  given with `Ctrl`, and on macOS with `⌘` instead: `⌃` by itself belongs to the
+  system there, and means something else inside text. A key held down goes on
+  moving, and does everything else once.
+- **Mouse and keyboard together.** As on a Mac, clicking a button does not give
+  it the keyboard: it keeps neither ring nor hint, and `Space` and `Enter` go on
+  being about the chosen quest. In a list that is searched by typing, `Enter`
+  takes the first match, and only a pointer that moves takes the highlight from
+  the arrow keys.
 - **"What now?" suggester.** Given current energy, time of day, minutes
   available, and the fear/urgency of open quests, propose three candidates. Uses
   the priority score (§5.6) with fear weighted by energy — when the bar is low,
@@ -660,7 +727,8 @@ actually used is recorded in `NOTICE` with its licence text.
 - **Fear log.** Completion rate by fear level over time, making avoidance
   patterns concrete: the share of low-fear quests finished against the share of
   high-fear ones, tracked month by month.
-- **Trend charts.** XP per week, completion rate, skill growth.
+- **Trend charts.** XP per week, completion rate, skill growth. Colours stay
+  apart for colour-blind readers, and no chart relies on colour alone.
 - **Activity heatmap.** A calendar grid of the last twelve weeks, one cell per
   day, shaded by XP earned. Lives on the Standing screen (§7.5).
 - **Tray / menu-bar presence.** A monochrome mark (a template image on macOS)
@@ -675,29 +743,31 @@ actually used is recorded in `NOTICE` with its licence text.
 - **Open at login.** A per-device switch: a LaunchAgent on macOS, an XDG
   autostart entry on Linux. Not synced, since it describes one computer.
 - **Shortcut hints.** Every icon button names itself and its key after a short
-  hover or on keyboard focus; menus show keys right-aligned; on macOS keys are
-  shown as `⌘`, `⇧` and `⌥`.
+  hover or when `Tab` reaches it; menus show keys right-aligned; on macOS keys
+  are shown as `⌘`, `⇧` and `⌥`.
 
 ### 7.5 Launch, reminders and The Room
 
-**The Standing screen.** The app opens on a single screen that answers "what is
-my situation?" at a glance, rather than firing a notification at a configured
-hour:
+**Launch.** The app opens on the planner (§7.2), with anything late at the top of
+today, rather than firing a notification at a configured hour. *Opens on* in
+Settings changes that to Standing, Today, All or the tree.
 
-- the activity heatmap for the last twelve weeks;
-- overdue count and the worst three offenders;
-- today's quests and how many are done;
+**The Standing screen** answers "what is my situation?" at a glance:
+
+- how much of today is done, XP this week against last week, and the level;
+- what is overdue, and today's quests, finished ones included;
 - the three suggester picks, actionable from here;
-- XP this week against last week, and the skill closest to levelling.
+- the activity heatmap for the last twelve weeks;
+- the skills closest to their next level.
 
-It is a view like any other (`Go → Standing`, or `Ctrl-0`), not a modal, and it
-can be set to something else as the launch view.
+It is a view like any other, behind the card at the top of the sidebar
+(`Go → Standing`, or `Ctrl-0`), not a modal.
 
-**Calendar export (optional).** Desktop notifications cannot reach someone who
+**Calendar export.** Desktop notifications cannot reach someone who
 is away from the machine. For that case the app can generate `export/quests.ics`
 — every quest with a due time — inside the sync folder, which any calendar
-application can subscribe to. Off by default, one toggle in Settings, no network
-code involved: it only writes a file.
+application can subscribe to. One toggle in Settings, no network code involved: it
+only writes a file.
 
 **The Room.** A small grid-based space the user furnishes with things bought
 from the shop with reward points. It starts at 6×6, expands in blocks bought the
@@ -723,7 +793,7 @@ without it.
 | Aesthetics | Material 1/2-era, action-bar heavy | Custom design system, modern, dark-first, calm |
 | Motion | Abrupt; modal dialogs for confirmation | **Smooth by default** — see below |
 | Data | Opaque database export | Plain JSONL as the source of truth, documented and versioned, plus a generated Markdown snapshot |
-| Undo | Confirmation dialogs | Snackbar undo for complete, fail and delete. The event log makes this nearly free |
+| Undo | Confirmation dialogs | Snackbar undo for complete, fail, delete and move (§7.1). The event log makes this nearly free |
 | Ordering | Manual, or a single sort key | Automatic priority score, documented and visible (§5.6) |
 | Energy | Opaque multiplier | Waking-hours vitality bar with a documented, bounded effect (§5.4) |
 | Dates | Joda-Time | `java.time` |
@@ -735,12 +805,17 @@ without it.
 - **No modal dialogs** for anything reversible. Destructive and routine actions
   happen immediately and offer a snackbar undo; dialogs survive only where a
   decision genuinely cannot be undone.
+- **Nothing is shown that is not saved.** When a change cannot be written, it does
+  not happen: the app says why, and whatever was typed for it stays to try again.
+- **Nothing waits for the disk.** A finished quest shows in the next frame. Its
+  line is written by then; the drive's own confirmation, and the exported files,
+  follow in the background.
 - **Nothing appears or disappears instantly.** Every state change animates:
-  150 ms for small things (hover, focus, checkbox), 220 ms for medium
-  (expanding a quest, switching a view), 320 ms for a screen transition. One
-  easing curve used everywhere.
-- **Editing in place.** A quest expands inline into its editor rather than
-  opening a new screen; closing it collapses it back. The list never jumps.
+  150 ms for small things (hover, focus, checkbox), 220 ms for larger ones (a
+  screen arriving, a bar filling). One easing curve used everywhere.
+- **Editing in place.** A quest's details open in a column beside the list or
+  the week, and every field in them is live: there is no edit mode and nothing to
+  save. The list never jumps.
 - **Reordering is physical.** When priority changes, rows slide to their new
   position with a spring rather than reappearing somewhere else.
 - **One accent colour**, used for progress and the current selection only.
@@ -808,7 +883,9 @@ much code exists.
 - **Packaging**: `jpackage` via the Compose plugin → `.deb` and `.dmg`; Flatpak
   manifest wrapping the same app image. See §8.5.
 - **No** network code of any kind in v1. This is a feature, and it is enforced
-  by a build check that fails if `java.net` is imported outside tests.
+  by a test that reads the compiled app and fails if anything in it names a
+  network type (`NoNetworkTest`). The one exception is the socket behind
+  *Single instance*, which is a file on the same computer.
 
 ### 8.3 Dependency injection
 
@@ -821,10 +898,10 @@ Both things are true and the word covers them both:
   real implementations never run. That is non-negotiable and costs nothing.
 - **A dependency injection *framework* — no.** Koin or Hilt earn their place
   when wiring becomes unmanageable: dozens of modules, scoped lifecycles, teams
-  stepping on each other. Here the entire graph is maybe thirty objects built
-  once at startup, in a single `AppComponent.kt` composition root that can be
-  read top to bottom. A framework would replace that readable file with
-  annotations and runtime resolution, and buy nothing.
+  stepping on each other. Here the entire graph is a handful of objects built
+  once at startup, in `Session.open`, which can be read top to bottom. A
+  framework would replace that readable function with annotations and runtime
+  resolution, and buy nothing.
 
 Revisit if the composition root passes ~200 lines or lifecycle scoping appears.
 
@@ -832,7 +909,8 @@ Revisit if the composition root passes ~200 lines or lifecycle scoping appears.
 
 Reminders fire while the app is running. Closing the window hides it and the
 app stays in the tray (or menu bar), where it is visible and one click from
-quitting; the user can turn that off in Settings. Nothing starts at login
+quitting; the user can turn that off in Settings. Notifications come by way of
+the tray, so without it a reminder shows in the window. Nothing starts at login
 unless the user switches on *Open at login*, and that switch writes an
 ordinary login item the user can see and remove outside the app.
 
@@ -862,7 +940,9 @@ Improvements worth making from the start:
 
 - **AppCDS.** Generate a class-data-sharing archive at build time and ship it in
   the app image. Cuts JVM startup noticeably, which is the main thing a user
-  would otherwise notice about the technology choice.
+  would otherwise notice about the technology choice. Done for macOS, and
+  [measured](../packaging/macos/README.md#what-is-added-after-jpackage); not yet
+  for the `.deb`.
 - **A trimmed runtime.** Declare only the JDK modules actually used, so
   `jlink` produces a much smaller bundle than the default.
 - **Checksums and signatures.** `SHA256SUMS` plus a detached signature on every
@@ -947,7 +1027,9 @@ The feature is not at risk; only its polish is.
 - Replay: given a fixed set of logs, the projection is identical every time.
   This is the test that protects sync correctness, and it is the one that must
   never be allowed to go red.
-- A build check that fails if network APIs are imported outside tests (§8.2).
+- A check that fails if the compiled app names a network API (§8.2).
+- The commands and the manual: every key means one thing, the list has every
+  command, and the manual names no key that does nothing.
 
 ### 8.8 Repository layout
 
@@ -957,14 +1039,17 @@ quests/
     src/commonMain/kotlin/
       domain/        # Quest, Skill, Reward, enums, XP + level + priority maths
       events/        # event types, HLC, log reader/writer
-      projection/    # replay into in-memory state
-      ui/            # Compose screens, design system
+      projection/    # replay into in-memory state, and the commands that change it
+      ui/            # the command list, the keyboard, the sidebar
+        planner/     # the week (§7.2)
+        screens/     # the lists, a quest's details, everything else
+        components/  # design system
         charts/      # radar, trend, heatmap
-    src/desktopMain/kotlin/   # menus, single instance, file dialogs, notifications
+    src/desktopMain/kotlin/   # windows, menus, single instance, file dialogs, notifications
     src/commonTest/kotlin/    # XP curve, HLC ordering, replay determinism
-  docs/{MANUAL.md,SPEC.md,BALANCE.md,ARCHITECTURE.md,SYNC.md,CONTRIBUTING.md}
+  docs/{MANUAL.md,SPEC.md,BALANCE.md,ARCHITECTURE.md,SYNC.md,HOTKEY.md,CONTRIBUTING.md}
   packaging/{deb,flatpak,macos}/
-  .github/workflows/release.yml   # the four-target matrix (§8.5)
+  .github/workflows/build.yml     # the four-target matrix (§8.5)
   LICENSE            # GPLv3
   NOTICE             # third-party attributions (§7.3)
 ```

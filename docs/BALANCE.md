@@ -149,7 +149,7 @@ Energy feeds the energy bar and the suggester, and nothing else.
 ## Failure
 
 Failing a quest is recorded and, by default, costs nothing
-([SPEC.md §10 Q2](SPEC.md#10-open-questions)). There is a setting —
+([SPEC.md §5.5](SPEC.md#55-reward-points)). There is a setting —
 *Failing a quest costs its reward points* — for anyone who wants stakes. The
 default is off because the point of an explicit failure outcome is an honest
 record, and a punishment attached to honesty buys dishonesty.
@@ -179,5 +179,5 @@ adjusting after real use:
 - The duration clamp at 4.0 means a full day of work pays the same as eight
   hours. Possibly correct — a quest that takes longer than a day probably wants
   breaking up — but it is an assumption.
-- The point economy has no sink other than rewards the user invents. Escalating
-  cost is the only brake.
+- The point economy has two sinks: rewards the user invents, with escalating cost
+  as the brake, and the shop, whose prices are guesses too.

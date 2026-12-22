@@ -77,17 +77,35 @@ bind = SUPER SHIFT, Q, exec, quests --capture
 
 ### macOS
 
-macOS has working global hotkey APIs and is unaffected by any of the above. The
-same `quests --capture` command works, and can be bound with any of the usual
-tools; a native in-app hotkey would also be possible here and is not currently
-implemented.
+A Mac app is not on the path, so there the command is
+
+```
+/Applications/Quests.app/Contents/MacOS/Quests --capture
+```
+
+Settings shows it for wherever the app really is, with a button that copies it.
+The Shortcuts app, which comes with macOS, gives it a key:
+
+1. In Shortcuts, turn on *Settings → Advanced → Allow Running Scripts*
+   ([Apple's page](https://support.apple.com/guide/shortcuts-mac/advanced-shortcuts-settings-apdfeb05586f/mac)).
+2. Make a new shortcut with the action *Run Shell Script*, and paste the command
+   into it.
+3. In the shortcut's details, choose *Add Keyboard Shortcut* and press the key
+   ([Apple's page](https://support.apple.com/guide/shortcuts-mac/run-a-shortcut-from-another-app-apd163eb9f95/mac)).
+
+Launchers that can run a command work just as well. The box opens over the app you
+are in, and gives the keyboard back to it when it closes.
+
+macOS has working global hotkey APIs and is unaffected by any of the facts above,
+so a hotkey of the app's own would be possible here. It is not implemented: this
+route has to exist for Linux regardless.
 
 ## The spike that has not been done
 
-[SPEC.md §8.3](SPEC.md#83-known-risks) proposes a 30-minute spike early in M2:
-test whether the GlobalShortcuts portal can in fact be driven over D-Bus from an
-XWayland JVM client. The reading above may be too pessimistic, and if it is, the
-portal route is nicer than the keybinding.
+[SPEC.md §8.6](SPEC.md#86-known-risk-global-hotkeys-on-linux--and-how-it-is-solved)
+proposes a two-hour spike early in M2: test whether the GlobalShortcuts portal can
+in fact be driven over D-Bus from an XWayland JVM client. The reading above may be
+too pessimistic, and if it is, the portal route is nicer than the keybinding.
 
 That spike has **not** been done. It does not block anything: the keybinding
 fallback is implemented, works everywhere, and has to exist regardless for

@@ -14,6 +14,10 @@ Requires **JDK 21**. Everything else comes from the Gradle wrapper.
 ./gradlew createDistributable             # an app image, no packaging tools needed
 ```
 
+On a Mac, building the app opens and closes a window by itself:
+[packaging/macos](../packaging/macos/README.md#what-is-added-after-jpackage) says
+why.
+
 The app writes to `~/Quests` by default. To run against a throwaway folder
 without touching your real one:
 
@@ -39,8 +43,10 @@ projector's `when`. The `when` is exhaustive on purpose.
 balance number must not rewrite what somebody already earned.
 
 **Anything reachable by mouse must be reachable by keyboard.** Add it to
-`Shortcuts`, to the command palette (they are built from the same list), or
-both. Single-letter shortcuts must be suspended while `AppState.typing` is set.
+`Commands`, with its key if it has one, and it is in the menus, the palette, the
+keyboard and the manual's table at once. Write keys as on a PC (`Ctrl+N`); a Mac
+is shown its own. Single-letter shortcuts must be suspended while
+`AppState.typing` is set.
 
 **Never call `theme` or `strings` inside a non-composable lambda.** Capture them
 at the top of the composable instead; the compiler error is unhelpful.
@@ -52,8 +58,8 @@ rather than a blank label a user discovers.
 
 ## Tests
 
-The suite is 193 tests and should stay green. Four areas carry more weight than
-the rest, and a change that touches them wants a test with it:
+The suite should stay green. Four areas carry more weight than the rest, and a
+change that touches them wants a test with it:
 
 - **`BalanceTest`** — the numbers a user's whole history is denominated in.
   Expected values are written out by hand from the published formula, not
@@ -70,12 +76,25 @@ Run a single class with:
 ./gradlew :composeApp:desktopTest --tests '*ReplayTest*'
 ```
 
+Two of them check nothing and only run when asked. `Screenshots` draws every
+screen, for looking at a change, and `Measure` times the slow paths:
+
+```sh
+QUESTS_SCREENSHOTS=/tmp/shots ./gradlew :composeApp:desktopTest --tests '*Screenshots*'
+QUESTS_MEASURE=/tmp/measure ./gradlew :composeApp:desktopTest --tests '*Measure*' --info
+```
+
 ## Documentation
 
 `docs/SPEC.md` is the specification Quests is built from and is treated as
 normative. Where the implementation departs from it, the departure is documented
 rather than silent — see the notes in `BALANCE.md` on the level curve and in
-`ARCHITECTURE.md` on `java.time`.
+`ARCHITECTURE.md` on `java.time` and on what is not built.
+
+`docs/MANUAL.md` is the manual the app shows on `F1`. It understands headings,
+paragraphs, lists, bold, italics and code, and nothing else. A key goes in code,
+`` `Ctrl+N` ``, and is shown the way each computer writes it; a test fails if it is
+not one the app knows.
 
 ## Translations
 

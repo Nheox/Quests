@@ -1,64 +1,129 @@
 # Changelog
 
-## Unreleased — the interface pass
+## Unreleased
 
-### The sidebar
+### The planner
 
-- Five quest lists that each answer one question, replacing eight that
-  overlapped: **Today** (with anything late under its own red *Overdue*
-  heading), **Upcoming**, **All** (as a list or a tree, the tree being the old
-  Plan), **Reminders** and **Logbook** (completed or failed).
-- A card at the top with today's progress ring, energy and the purse; clicking
-  it opens Standing.
-- **Projects**: every quest with sub-quests, with how far along it is.
-- The strongest skills under **Skills**, with their level; clicking one shows
-  only its quests.
-- **Rewards**, **Shop** and **Inventory** as three separate entries.
-- Profile, Settings and the manual at the foot of the sidebar. The app name
-  and the device line are gone.
+- Quests opens on **your week**: the seven days from today on, side by side, with
+  the quests that have no day yet beside them. Drag one to the day you will do
+  it, or a whole selection, or use `Shift+Left` and `Shift+Right`.
+- A bar over each day shows **how full it is** against eight hours, and turns
+  amber past that. Quests without an estimate count as half an hour.
+- Type a quest straight into a day. The line takes the same shorthand as anywhere
+  else and stays open for the next one.
+- Late quests wait at the top of today, with one button to move them all there.
+- *Opens on*, in Settings, starts the app on Standing, Today, All or the tree
+  instead.
+
+### Getting around
+
+- The sidebar has the **Planner**; **Today**, with anything late under a red
+  *Overdue*; **All**, as a list or as a tree; **Reminders**; and the **Logbook**,
+  completed or failed. Each answers one question, and together they replace ten
+  views that overlapped. The others are still under *Go → More lists*.
+- Below them, **Projects**: every quest with sub-quests, with how far along it is.
+  The strongest skills, each of which shows only its quests when clicked.
+  **Rewards**, **Shop** and **Inventory**. `Ctrl+B` folds the sidebar away, and a
+  small window does so by itself.
+- A card at the top shows how much of today is done, and your energy. It opens
+  **Standing**, the overview.
+- A quest's details open in a column beside the week or the list, with every field
+  in place and nothing to save. While none is chosen, that column says what to do
+  next and how full the days ahead are.
+- **One list of commands** behind the menus, the palette and the keyboard, and new
+  with it: a menu on a right-click, on quests, skills, rewards and items.
+- The **manual**, on `F1`, is `docs/MANUAL.md` itself, searchable, beside whatever
+  is open. It ends with every key, written the way your computer writes them.
 
 ### Quests
 
-- The row's hover button **deletes** (with Undo) instead of failing. Failing
-  is in the quest's pane and on `X`, where it cannot be clicked by accident.
-- Delete no longer asks first; it can be undone. Deleting several quests takes
-  their sub-quests with them.
-- New quests open with **every setting shown** — difficulty, fear, urgency,
-  day, estimate, skills — and nothing is written until *Create*. **Add
-  sub-quest** opens the same pane, so it can no longer pile up empty children.
-- The quest pane's actions: a toolbar (sub-quest, worked on, duplicate), a
-  **•••** menu for the rest with Delete set apart, and only Complete and Fail
-  at the bottom.
+- **Failing and deleting are apart.** Failing is in a quest's details and on `X`;
+  deleting is in its menu and on `Del`.
+- Deleting a quest takes its sub-quests with it and asks nothing, since *Undo*
+  brings them back. Undo now also covers moving to another day or under another
+  quest and skipping a repetition, and takes back a change to several quests in one
+  step.
+- A new quest opens with every setting shown, and nothing is written until
+  *Create*. A new sub-quest does the same, so empty ones can no longer pile up.
+- `Ctrl` and `Shift` with a click choose several quests, the way they choose files.
 
-### Everywhere
+### Skills, rewards and the shop
 
-- The floating **+** is on every screen that can add something, and adds what
-  that screen holds: a quest, a skill, a reward, an item, a note.
-- Every icon button names itself and its shortcut after a moment's hover, or
-  when reached with the keyboard; shortcuts show as `⌘`/`⇧` glyphs on a Mac.
-- Prices in points wear the points' coin, not the XP spark.
+- Skills, rewards and items can be changed after they were made. Deleting one
+  cannot be undone, so that asks first and says what goes with it.
+- **Shop**: Coffee (energy +20 for two hours), Point booster (double points for two
+  hours, never XP) and Fresh draw (three new suggestions). What you buy waits in
+  the inventory until you use it.
+- **Profile**: your name, your level and the record so far.
+- New charts, with colours for skills that colour-blind readers can tell apart, in
+  the light theme and in the dark one.
 
-### New screens
+### On a Mac
 
-- **Shop**: Coffee (energy +20 for two hours), Point booster (double points
-  for two hours, never XP) and Fresh draw (three new suggestions). Bought items
-  wait in the inventory until used.
-- **Profile**: name, overall level, and the record so far.
-- **Manual** on `F1`: `docs/MANUAL.md`, bundled with the app, searchable,
-  beside whatever is open. It replaces the Help screen and its tables.
+- **A menu bar of its own**, at the top of the screen, with every command and its
+  key. It is there while the window is closed, too.
+- The window reaches up to its title bar, goes into full screen with `⌃⌘F`, and
+  comes back to the size it had.
+- `⌘` gives commands, and `⌃` is left to macOS and to text.
+- **The app no longer looks up its own name on the network when it starts.** Where
+  nothing answered, that held up every launch for half a minute. It is also what
+  made macOS ask about finding devices on local networks.
+- **It starts faster**: in about 60% of the time, and in half with two years of
+  quests. The package carries the app's code prepared for Java, for Apple silicon
+  and for Intel, which makes the download 11 MB larger.
+- Settings shows the command to give a key to in the Shortcuts app, for quick
+  capture.
+- Minimising keeps the window's thumbnail in the Dock instead of covering it with
+  the app icon.
+
+### Faster
+
+- Opening a long history takes a fraction of the time it did, on every core the
+  processor has.
+- Finishing a quest no longer waits for the drive to confirm it or for the calendar
+  and the Markdown copy to be written. Those follow a second after the last
+  change.
+- The planner, the lists and the charts redraw only what changed. While an arrow key
+  is held down the cursor runs ahead, and the details follow when it stops.
 
 ### Desktop
 
-- The main window fills the screen's usable area on first launch, then
-  reopens at the size and place it was left.
-- The tray uses the white "Q" mark, as a template image on macOS so the menu
-  bar tints it. Its menu shows today's progress, energy and points, the next
-  three quests for the energy left (each can be completed from the menu),
-  anything overdue, and New Quest, What now? and Open.
-- Minimising on macOS keeps the window's thumbnail in the Dock instead of
-  covering it with the app icon.
+- The first launch asks where the data should live, and fills the screen. Later
+  ones reopen at the size and place the window was left.
+- The tray uses the white "Q" mark, as a template image on macOS so the menu bar
+  tints it. Its menu shows today's progress, energy and points, the next three
+  quests for the energy left, anything overdue, and *New quest*, *What now?* and
+  *Open*.
+- Reminders say when the quest is and how long it takes.
 - **Open at login** in Settings: a LaunchAgent on macOS, an autostart entry on
   Linux.
+- A **Theme** setting: light, dark, or whatever the system uses.
+
+### Fixed
+
+- A change that cannot be written, to a full disk or a drive that was unplugged, is
+  said to be so, and what was typed for it stays. The window used to close with an
+  error.
+- A data folder that goes missing while the app is open is not made again, empty.
+- Compacting the log no longer loses lines it could not read, or lines from another
+  computer.
+- A log whose last line an editor left without its end no longer loses that line and
+  the next.
+- Only the newest snapshot of each device is loaded; the older ones were read
+  again at every launch, for nothing.
+- A time typed into a quest is the one that is saved. Typing `09:30` used to end as
+  09:00. `9` and `930` are understood too.
+- A button that was clicked no longer keeps a ring and a hint.
+- Space and `Enter` press a button that was reached with `Tab`, and are about the
+  chosen quest otherwise. In the form of a new quest, `Enter` creates it from
+  anywhere.
+- A name typed in full in the command palette comes first.
+- A pointer resting over the command palette or a list to choose from no longer
+  takes the highlight from the arrow keys, and Enter takes the first match of what
+  was typed.
+- A key held down goes on moving, but no longer repeats a command: leaning on `D`
+  makes one copy.
+- With the tray icon turned off, reminders show in the window. They used to be lost.
 
 ## 0.1.0 — unreleased
 
