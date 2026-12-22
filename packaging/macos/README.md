@@ -55,9 +55,8 @@ the picture behind the icons, and the script that has the Finder lay out the
 window. `render.py` makes the picture from `background.svg`; run it after changing
 that one, and move the icons in the script and the drawing together.
 
-The Finder writes the names under the icons in black or in white, by the Mac's
-appearance, and a picture cannot follow that. They stand on a grey that both can
-be read on.
+The Finder writes the names under the icons in black over any picture, in the dark
+appearance too, so they stand on something light.
 
 ## What is added after jpackage
 

@@ -149,9 +149,14 @@ def png_bytes(image: Image.Image) -> bytes:
     return buffer.getvalue()
 
 
+def premultiplied(image: Image.Image) -> Image.Image:
+    """As Apple's ARGB has the colours, unlike a PNG. Plain ones there give the icon a pale rim."""
+    return Image.frombytes("RGBA", image.size, image.convert("RGBa").tobytes())
+
+
 def argb_bytes(image: Image.Image) -> bytes:
     """Apple's ARGB: the alpha of every pixel, then the red, the green and the blue, each packed by itself."""
-    red, green, blue, alpha = image.split()
+    red, green, blue, alpha = premultiplied(image).split()
     return b"ARGB" + b"".join(pack(band.tobytes()) for band in (alpha, red, green, blue))
 
 
@@ -183,7 +188,7 @@ def pack(data: bytes) -> bytes:
 
 
 def unpack_argb(payload: bytes, px: int) -> Image.Image:
-    """The image in what argb_bytes made."""
+    """The premultiplied image in what argb_bytes made."""
     check(payload[:4] == b"ARGB", "not an ARGB frame")
     data = bytearray()
     at = 4
@@ -264,13 +269,15 @@ def verify(out: str, app: dict, mac: dict) -> None:
     check([code for code, _ in entries] == [code for code, _ in ICNS_FRAMES], "quests.icns: type codes out of order")
     for (code, payload), (_, px) in zip(entries, ICNS_FRAMES):
         label = f"quests.icns {code.decode()}"
+        rendered = mac[px]
         if code in ICNS_ARGB:
             frame = unpack_argb(payload, px)
+            rendered = premultiplied(rendered)
         else:
             check(payload[:8] == PNG_SIGNATURE, f"{label}: not a PNG")
             frame = Image.open(io.BytesIO(payload))
         check_image(frame, px, label)
-        check(frame.tobytes() == mac[px].tobytes(), f"{label}: differs from the rendered frame")
+        check(frame.tobytes() == rendered.tobytes(), f"{label}: differs from the rendered frame")
         # The artwork must sit inside Apple's grid, leaving the margin clear.
         margin = px * (1 - MACOS_GRID) / 2
         left, top, right, bottom = frame.getchannel("A").getbbox()

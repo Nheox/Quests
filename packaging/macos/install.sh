@@ -40,7 +40,8 @@ main() {
 
   # In a place of its own, whatever else called Quests is open on this Mac.
   mkdir Quests
-  hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$folder/Quests" "$image" > /dev/null
+  hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$folder/Quests" "$image" > said 2>&1 ||
+    fail "The disk image did not open: $(cat said)"
   open -n Quests/Quests.app
   echo "Its installer is open. You can close Terminal."
 }
