@@ -78,9 +78,8 @@ TRAY_SIZES = (16, 22, 32, 44)
 # 16, 32, 128 and 256 points at @2x. Without them the Dock upscales a 1x frame
 # and the icon goes soft. ic10 is both 1024 at 1x and 512 at @2x.
 ICNS_FRAMES = (
-    (b"icp4", 16),
-    (b"icp5", 32),
-    (b"icp6", 64),
+    (b"ic04", 16),
+    (b"ic05", 32),
     (b"ic07", 128),
     (b"ic08", 256),
     (b"ic09", 512),
@@ -90,6 +89,11 @@ ICNS_FRAMES = (
     (b"ic13", 256),
     (b"ic14", 512),
 )
+
+# These two hold Apple's own ARGB rather than a PNG, as iconutil writes them.
+# There are codes for a PNG of these sizes too, icp4 and icp5, but macOS draws
+# those as coloured noise when they are in an app.
+ICNS_ARGB = (b"ic04", b"ic05")
 
 # Render this many times larger, then average down. Cairo antialiases each shape
 # against what is already painted, so where the tail covers a ring end, the
@@ -145,15 +149,70 @@ def png_bytes(image: Image.Image) -> bytes:
     return buffer.getvalue()
 
 
+def argb_bytes(image: Image.Image) -> bytes:
+    """Apple's ARGB: the alpha of every pixel, then the red, the green and the blue, each packed by itself."""
+    red, green, blue, alpha = image.split()
+    return b"ARGB" + b"".join(pack(band.tobytes()) for band in (alpha, red, green, blue))
+
+
+def pack(data: bytes) -> bytes:
+    """Run lengths: a byte of 128 + n repeats the next one n + 3 times, a byte n below 128 is before n + 1 plain ones."""
+    packed = bytearray()
+    plain = bytearray()
+
+    def put_plain() -> None:
+        for start in range(0, len(plain), 128):
+            piece = plain[start:start + 128]
+            packed.append(len(piece) - 1)
+            packed.extend(piece)
+        plain.clear()
+
+    at = 0
+    while at < len(data):
+        run = 1
+        while run < 130 and at + run < len(data) and data[at + run] == data[at]:
+            run += 1
+        if run >= 3:
+            put_plain()
+            packed += bytes((run + 125, data[at]))
+        else:
+            plain += data[at:at + run]
+        at += run
+    put_plain()
+    return bytes(packed)
+
+
+def unpack_argb(payload: bytes, px: int) -> Image.Image:
+    """The image in what argb_bytes made."""
+    check(payload[:4] == b"ARGB", "not an ARGB frame")
+    data = bytearray()
+    at = 4
+    while at < len(payload):
+        lead = payload[at]
+        if lead < 128:
+            data += payload[at + 1:at + lead + 2]
+            at += lead + 2
+        else:
+            data += payload[at + 1:at + 2] * (lead - 125)
+            at += 2
+    count = px * px
+    check(len(data) == 4 * count, f"an ARGB frame of {len(data)} bytes, expected {4 * count}")
+    alpha, red, green, blue = (Image.frombytes("L", (px, px), bytes(data[n * count:(n + 1) * count])) for n in range(4))
+    return Image.merge("RGBA", (red, green, blue, alpha))
+
+
 def write_icns(path: str, frames: dict) -> None:
-    """A minimal ICNS: one PNG payload per type code, no table of contents."""
-    chunks = b"".join(code + struct.pack(">I", len(frames[px]) + 8) + frames[px] for code, px in ICNS_FRAMES)
+    """A minimal ICNS: one image per type code, no table of contents."""
+    chunks = b""
+    for code, px in ICNS_FRAMES:
+        payload = argb_bytes(frames[px]) if code in ICNS_ARGB else png_bytes(frames[px])
+        chunks += code + struct.pack(">I", len(payload) + 8) + payload
     with open(path, "wb") as handle:
         handle.write(b"icns" + struct.pack(">I", len(chunks) + 8) + chunks)
 
 
 def read_icns(path: str) -> list:
-    """Parses an ICNS back into [(type code, PNG width, PNG height, PNG bytes)]."""
+    """Parses an ICNS back into [(type code, image bytes)]."""
     with open(path, "rb") as handle:
         data = handle.read()
     check(data[:4] == b"icns", f"{path}: not an ICNS file")
@@ -165,10 +224,7 @@ def read_icns(path: str) -> list:
         code = data[offset:offset + 4]
         length = struct.unpack(">I", data[offset + 4:offset + 8])[0]
         check(length > 8 and offset + length <= len(data), f"{path}: chunk {code!r} overruns the file")
-        payload = data[offset + 8:offset + length]
-        check(payload[:8] == PNG_SIGNATURE and payload[12:16] == b"IHDR", f"{path}: chunk {code!r} is not a PNG")
-        width, height = struct.unpack(">II", payload[16:24])
-        entries.append((code, width, height, payload))
+        entries.append((code, data[offset + 8:offset + length]))
         offset += length
     return entries
 
@@ -205,11 +261,14 @@ def verify(out: str, app: dict, mac: dict) -> None:
             check(frame.tobytes() == app[px].tobytes(), f"quests.ico {px}: differs from the rendered frame")
 
     entries = read_icns(os.path.join(out, "quests.icns"))
-    check([code for code, *_ in entries] == [code for code, _ in ICNS_FRAMES], "quests.icns: type codes out of order")
-    for (code, width, height, payload), (_, px) in zip(entries, ICNS_FRAMES):
+    check([code for code, _ in entries] == [code for code, _ in ICNS_FRAMES], "quests.icns: type codes out of order")
+    for (code, payload), (_, px) in zip(entries, ICNS_FRAMES):
         label = f"quests.icns {code.decode()}"
-        check((width, height) == (px, px), f"{label}: PNG is {width}x{height}, expected {px}x{px}")
-        frame = Image.open(io.BytesIO(payload))
+        if code in ICNS_ARGB:
+            frame = unpack_argb(payload, px)
+        else:
+            check(payload[:8] == PNG_SIGNATURE, f"{label}: not a PNG")
+            frame = Image.open(io.BytesIO(payload))
         check_image(frame, px, label)
         check(frame.tobytes() == mac[px].tobytes(), f"{label}: differs from the rendered frame")
         # The artwork must sit inside Apple's grid, leaving the margin clear.
@@ -239,7 +298,7 @@ def main() -> None:
     )
 
     mac = {px: app_icon(px, MACOS_GRID) for px in sorted({px for _, px in ICNS_FRAMES})}
-    write_icns(os.path.join(OUT_DIR, "quests.icns"), {px: png_bytes(image) for px, image in mac.items()})
+    write_icns(os.path.join(OUT_DIR, "quests.icns"), mac)
 
     for px in TRAY_SIZES:
         with open(os.path.join(OUT_DIR, f"quests-tray-{px}.png"), "wb") as handle:

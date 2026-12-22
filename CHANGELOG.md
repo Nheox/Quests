@@ -60,6 +60,12 @@
 
 ### On a Mac
 
+- **An installer.** Open Quests in its disk image, and one button puts it into
+  Applications, or updates the one that is there, and opens it. The disk image has
+  a look of its own, and no longer asks you to agree to the licence first.
+- **One line for Terminal** fetches the right version for the Mac and opens that
+  installer. An app that comes this way opens without a warning, with no security
+  setting changed. It is on the page of each release.
 - **A menu bar of its own**, at the top of the screen, with every command and its
   key. It is there while the window is closed, too.
 - The window reaches up to its title bar, goes into full screen with `⌃⌘F`, and
@@ -75,6 +81,8 @@
   capture.
 - Minimising keeps the window's thumbnail in the Dock instead of covering it with
   the app icon.
+- The icon is clear at its smallest too, in the Finder's lists and in title bars.
+  macOS used to draw coloured noise there.
 
 ### Faster
 

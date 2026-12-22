@@ -123,7 +123,8 @@ public object MacInstall {
 
     /** Puts the disk image away, as soon as this app has quit and does not need it any more. */
     public fun eject(offer: InstallOffer) {
-        val once = """while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; hdiutil detach "$2" || { sleep 3; hdiutil detach "$2"; }"""
+        // -m gives what waits a process group of its own: macOS ends the app's whole group with the app.
+        val once = """set -m; { while kill -0 "$1"; do sleep 0.2; done; hdiutil detach "$2" || { sleep 3; hdiutil detach "$2"; }; } &"""
         runCatching {
             ProcessBuilder("/bin/sh", "-c", once, "eject", ProcessHandle.current().pid().toString(), offer.source.parent.toString())
                 .redirectErrorStream(true)

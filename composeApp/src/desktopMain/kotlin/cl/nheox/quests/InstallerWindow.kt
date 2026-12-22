@@ -114,7 +114,7 @@ private class Installer(val offer: InstallOffer) {
     private val scope = CoroutineScope(Dispatchers.IO)
     private var work: Job? = null
 
-    fun install() = work {
+    fun install() = start {
         stage = InstallStage.Copying(0f)
         val failure = MacInstall.install(offer) { done ->
             // Where it stops when the window is closed in the middle.
@@ -124,12 +124,12 @@ private class Installer(val offer: InstallOffer) {
         stage = failure?.let(InstallStage::Failed) ?: InstallStage.Done
     }
 
-    fun open() = work {
+    fun open() = start {
         MacInstall.open(offer)
         leave()
     }
 
-    fun showInFinder() = work { MacInstall.showInFinder(offer) }
+    fun showInFinder() = start { MacInstall.showInFinder(offer) }
 
     fun leave() {
         leaving = true
@@ -142,7 +142,7 @@ private class Installer(val offer: InstallOffer) {
     }
 
     /** One thing at a time, however often the button is pressed. */
-    private fun work(what: suspend CoroutineScope.() -> Unit) {
+    private fun start(what: suspend CoroutineScope.() -> Unit) {
         if (work?.isActive != true) work = scope.launch(block = what)
     }
 }
