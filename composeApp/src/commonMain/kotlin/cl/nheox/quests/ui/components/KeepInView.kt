@@ -4,6 +4,25 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+
+/**
+ * Leaves a list that shows its top showing its top. By itself it holds on to
+ * the row it shows first, so that one added above it would be out of sight.
+ */
+@Composable
+public fun StayAtTop(state: LazyListState) {
+    // Between the rows having changed and being laid out again.
+    SideEffect {
+        val atTop = state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0
+        if (atTop && !state.isScrollInProgress) state.requestScrollToItem(0)
+    }
+}
 
 /**
  * Scrolls a list just far enough to show the item at [index], whenever the
@@ -29,6 +48,31 @@ public fun KeepInView(state: LazyListState, index: Int) {
         when {
             item.offset < start -> state.scrollBy((item.offset - start).toFloat())
             item.offset + item.size > end -> state.scrollBy((item.offset + item.size - end).toFloat())
+        }
+    }
+}
+
+/**
+ * Tells [onLine] which line of a list the pointer was moved over.
+ *
+ * Moved, and not merely over it. The keys scroll a list and typing shortens
+ * it, and each line that comes under a pointer at rest that way would take the
+ * highlight from them.
+ */
+@Composable
+public fun Modifier.pointedLine(state: LazyListState, onLine: (Int) -> Unit): Modifier {
+    val moved by rememberUpdatedState(onLine)
+    return pointerInput(state) {
+        awaitPointerEventScope {
+            var last: Offset? = null
+            while (true) {
+                val at = awaitPointerEvent().changes.first().position
+                if (last != null && at != last) {
+                    val line = state.layoutInfo.visibleItemsInfo.firstOrNull { at.y.toInt() in it.offset until it.offset + it.size }
+                    if (line != null) moved(line.index)
+                }
+                last = at
+            }
         }
     }
 }

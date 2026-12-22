@@ -43,7 +43,6 @@ public data class Quest(
     public val isOpen: Boolean get() = state == QuestState.OPEN
     public val isDone: Boolean get() = state == QuestState.DONE
     public val isFailed: Boolean get() = state == QuestState.FAILED
-    public val hasDue: Boolean get() = dueDate != null
     public val isRepeating: Boolean get() = repetition != null
     public val pin: Pin get() = Pin.of(manualOrder)
 
@@ -67,8 +66,7 @@ public data class Skill(
     public val level: Int get() = Balance.levelForXp(totalXp)
     public val xpIntoLevel: Long get() = totalXp - Balance.xpForLevel(level)
     public val xpForNextLevel: Long get() = Balance.xpForLevel(level + 1) - Balance.xpForLevel(level)
-    public val progressToNextLevel: Float
-        get() = if (xpForNextLevel <= 0) 0f else (xpIntoLevel.toFloat() / xpForNextLevel.toFloat()).coerceIn(0f, 1f)
+    public val progressToNextLevel: Float get() = Balance.progressToNextLevel(totalXp)
     public val xpToNextLevel: Long get() = (Balance.xpForLevel(level + 1) - totalXp).coerceAtLeast(0)
 }
 
@@ -169,8 +167,8 @@ public data class Settings(
      */
     val onboardingComplete: Boolean = false,
     val startInTray: Boolean = false,
-    /** The screen the app opens on; Standing unless the user chose another. */
-    val launchView: LaunchView = LaunchView.STANDING,
+    /** The screen the app opens on; the planner unless the user chose another. */
+    val launchView: LaunchView = LaunchView.PLANNER,
     /** Light, dark, or the system's appearance, which is the default. */
     val theme: ThemeMode = ThemeMode.SYSTEM,
 )

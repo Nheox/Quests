@@ -1,13 +1,11 @@
 package cl.nheox.quests.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -41,7 +39,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
@@ -84,14 +81,14 @@ public object PickerSearch {
 }
 
 /**
- * The picker (the owner's layout 4): a small box that opens next to a field
- * to choose a value — a search field, the options with a tick on the chosen
- * ones, an optional "+ New …" line, and the keys that work, said at the foot.
+ * The picker: a small box that opens next to a field to choose a value — a
+ * search field, the options with a tick on the chosen ones, an optional
+ * "+ New …" line, and the keys that work, said at the foot.
  *
  * Keyboard first: the search field has focus from the start, so typing
- * filters at once; ↑ and ↓ move the highlight, Enter chooses, Esc closes. The
- * highlight follows the pointer too, so mouse and keys never disagree about
- * which line Enter would choose.
+ * filters at once and highlights the first match; ↑ and ↓ move the highlight,
+ * Enter chooses, Esc closes. The highlight follows the pointer too, so mouse
+ * and keys never disagree about which line Enter would choose.
  *
  * [create], when given, adds a last line that makes a new value from what was
  * typed ("+ New skill “Cooking”"). [closeOnPick] is false for a picker that
@@ -105,7 +102,6 @@ public fun <T> PickerPanel(
     onPick: (T) -> Unit,
     onDismiss: () -> Unit,
     searchPlaceholder: String,
-    onTypingChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     create: ((String) -> Unit)? = null,
     createLabel: (String) -> String = { it },
@@ -114,91 +110,59 @@ public fun <T> PickerPanel(
     val text = strings
     var query by remember { mutableStateOf("") }
     val shown = remember(options, query) { PickerSearch.filter(options, query) }
-    val canCreate = create != null
-    val lines = shown.size + if (canCreate) 1 else 0
+    val lines = shown.size + if (create != null) 1 else 0
     var highlight by remember { mutableIntStateOf(0) }
-    LaunchedEffect(query, lines) { highlight = highlight.coerceIn(0, (lines - 1).coerceAtLeast(0)) }
+    LaunchedEffect(lines) { highlight = highlight.coerceIn(0, (lines - 1).coerceAtLeast(0)) }
     val listState = rememberLazyListState()
-    LaunchedEffect(highlight) { if (lines > 0) listState.animateScrollToItem(highlight.coerceAtMost(lines - 1)) }
+    KeepInView(listState, if (lines > 0) highlight else -1)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    // The search field stops single-letter shortcuts while it has focus; make
-    // sure that never outlives the picker, however it is closed.
-    DisposableEffect(Unit) { onDispose { onTypingChange(false) } }
 
     fun choose(index: Int) {
-        when {
-            index < shown.size -> {
-                onPick(shown[index].value)
-                if (closeOnPick) onDismiss()
-            }
-
-            canCreate -> {
-                create?.invoke(query.trim())
-                query = ""
-                if (closeOnPick) onDismiss()
-            }
+        val option = shown.getOrNull(index)
+        if (option != null) {
+            onPick(option.value)
+        } else {
+            create?.invoke(query.trim()) ?: return
+            query = ""
         }
+        if (closeOnPick) onDismiss()
     }
 
-    val shape = RoundedCornerShape(Radii.lg)
     Column(
         modifier
+            .shadow(12.dp, RoundedCornerShape(Radii.lg))
+            .floating()
             .width(PickerWidth)
-            // Floating over the page, so it takes the card value and a hairline
-            // edge: the value alone would vanish over a card behind it.
-            .background(theme.card, shape)
-            .border(1.dp, theme.border, shape)
             .padding(Space.sm)
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.key) {
-                    Key.DirectionDown -> {
-                        if (lines > 0) highlight = (highlight + 1) % lines
-                        true
-                    }
-
-                    Key.DirectionUp -> {
-                        if (lines > 0) highlight = (highlight - 1 + lines) % lines
-                        true
-                    }
-
-                    Key.Enter, Key.NumPadEnter -> {
-                        if (lines > 0) choose(highlight)
-                        true
-                    }
-
-                    Key.Escape -> {
-                        onDismiss()
-                        true
-                    }
-
-                    else -> false
+                    Key.DirectionDown -> if (lines > 0) highlight = (highlight + 1) % lines
+                    Key.DirectionUp -> if (lines > 0) highlight = (highlight - 1 + lines) % lines
+                    Key.Enter, Key.NumPadEnter -> if (lines > 0) choose(highlight)
+                    Key.Escape -> onDismiss()
+                    else -> return@onPreviewKeyEvent false
                 }
+                true
             },
     ) {
         QuestTextField(
             value = query,
-            onValueChange = { query = it },
+            onValueChange = {
+                query = it
+                highlight = 0
+            },
             placeholder = searchPlaceholder,
-            onFocusChange = onTypingChange,
-            textStyle = MaterialTheme.typography.bodyMedium,
+            leading = Glyph.SEARCH,
             modifier = Modifier.focusRequester(focus),
         )
         Spacer(Modifier.height(Space.xs))
 
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp), state = listState) {
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp).pointedLine(listState) { highlight = it }, state = listState) {
             itemsIndexed(shown, key = { index, option -> "o$index:${option.label}" }) { index, option ->
-                PickerLine(
-                    highlighted = index == highlight,
-                    onHover = { highlight = index },
-                    onClick = { choose(index) },
-                ) {
-                    Box(Modifier.size(14.dp), contentAlignment = Alignment.Center) {
-                        if (option.ring != null) {
-                            Box(Modifier.size(12.dp).border(1.5.dp, option.ring, CircleShape))
-                        }
-                    }
+                PickerLine(highlighted = index == highlight, onClick = { choose(index) }) {
+                    if (option.ring != null) Box(Modifier.size(8.dp).background(option.ring, CircleShape))
                     Column(Modifier.weight(1f)) {
                         Text(
                             option.label,
@@ -211,7 +175,7 @@ public fun <T> PickerPanel(
                             Text(
                                 option.detail,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = theme.textMuted,
+                                color = theme.textFaint,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -219,17 +183,13 @@ public fun <T> PickerPanel(
                     }
                     // A fixed slot, so ticking never shifts the label.
                     Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
-                        if (option.value in selected) QuestIcon(Glyph.CHECK, size = 14.dp, tint = theme.accent)
+                        if (option.value in selected) QuestIcon(Glyph.CHECK, size = 13.dp, tint = theme.accent)
                     }
                 }
             }
-            if (canCreate) {
+            if (create != null) {
                 item(key = "create") {
-                    PickerLine(
-                        highlighted = highlight == shown.size,
-                        onHover = { highlight = shown.size },
-                        onClick = { choose(shown.size) },
-                    ) {
+                    PickerLine(highlighted = highlight == shown.size, onClick = { choose(shown.size) }) {
                         Text(
                             createLabel(query.trim()),
                             style = MaterialTheme.typography.bodyMedium,
@@ -241,7 +201,7 @@ public fun <T> PickerPanel(
                 }
             }
         }
-        if (shown.isEmpty() && !canCreate) {
+        if (lines == 0) {
             Text(
                 text.messageNoResults,
                 style = MaterialTheme.typography.bodySmall,
@@ -252,40 +212,34 @@ public fun <T> PickerPanel(
 
         HLine(Modifier.padding(vertical = Space.xs))
         Row(
-            Modifier.padding(horizontal = Space.xs),
+            Modifier.padding(start = Space.xs, top = Space.xxs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.xs),
         ) {
-            KeyCap("↑↓")
-            HintWord(text.pickerMove)
-            Spacer(Modifier.width(Space.xs))
-            KeyCap("Enter")
-            HintWord(text.pickerChoose)
-            Spacer(Modifier.width(Space.xs))
-            KeyCap("Esc")
-            HintWord(text.pickerClose)
+            listOf("↑↓" to text.pickerMove, "Enter" to text.pickerChoose, "Esc" to text.pickerClose).forEach { (key, does) ->
+                KeyCap(key)
+                Text(
+                    does,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = theme.textFaint,
+                    maxLines = 1,
+                    modifier = Modifier.padding(end = Space.xs),
+                )
+            }
         }
     }
 }
 
-private val PickerWidth = 300.dp
+private val PickerWidth = 288.dp
 
 @Composable
-private fun PickerLine(
-    highlighted: Boolean,
-    onHover: () -> Unit,
-    onClick: () -> Unit,
-    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    LaunchedEffect(hovered) { if (hovered) onHover() }
+private fun PickerLine(highlighted: Boolean, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 36.dp)
-            .background(if (highlighted) theme.accent.copy(alpha = 0.16f) else Color.Transparent, RoundedCornerShape(Radii.md))
-            .clickableRow(interaction = interaction, onClick = onClick)
+            .heightIn(min = 30.dp)
+            .background(if (highlighted) theme.selection else Color.Transparent, RoundedCornerShape(Radii.md - 1.dp))
+            .clickableRow(focusable = false, onClick = onClick)
             .padding(horizontal = Space.sm, vertical = Space.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.sm),
@@ -293,48 +247,22 @@ private fun PickerLine(
     )
 }
 
-/** A key, drawn as a quiet key cap. */
-@Composable
-public fun KeyCap(label: String) {
-    Text(
-        label,
-        style = MaterialTheme.typography.labelMedium,
-        color = theme.textMuted,
-        maxLines = 1,
-        modifier = Modifier
-            .background(theme.card, RoundedCornerShape(Radii.sm))
-            .padding(horizontal = Space.xs + Space.xxs, vertical = Space.xxs),
-    )
-}
-
-@Composable
-private fun HintWord(word: String) {
-    Text(word, style = MaterialTheme.typography.labelMedium, color = theme.textFaint, maxLines = 1)
-}
-
 /**
- * A picker that opens [below] the top of the control it belongs to — that
- * control's height — right-aligned with it.
+ * Opens a picker, a calendar or anything else that floats under the control it
+ * belongs to, flush with its right edge.
  *
- * Focusable, so the search field takes the keyboard while it is open and the
+ * Focusable, so its search field takes the keyboard while it is open and the
  * list's single-letter shortcuts stay out of the way; a click outside closes
  * it.
  */
 @Composable
-public fun PickerPopup(
-    open: Boolean,
-    onDismiss: () -> Unit,
-    below: androidx.compose.ui.unit.Dp,
-    content: @Composable () -> Unit,
-) {
+public fun PickerPopup(open: Boolean, onDismiss: () -> Unit, content: @Composable () -> Unit) {
     if (!open) return
-    val offset = with(androidx.compose.ui.platform.LocalDensity.current) { below.roundToPx() + Space.xs.roundToPx() }
     Popup(
-        alignment = Alignment.TopEnd,
-        offset = IntOffset(0, offset),
+        popupPositionProvider = remember { BelowAnchorEnd() },
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true),
     ) {
-        content()
+        FocusArea(Modifier.padding(Space.sm)) { content() }
     }
 }

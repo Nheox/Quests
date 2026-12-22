@@ -1,40 +1,31 @@
 package cl.nheox.quests.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import cl.nheox.quests.ui.theme.Glyph
 import cl.nheox.quests.ui.theme.QuestIcon
 import cl.nheox.quests.ui.theme.Radii
@@ -43,197 +34,122 @@ import cl.nheox.quests.ui.theme.strings
 import cl.nheox.quests.ui.theme.theme
 
 /*
- * The catalogue (the owner's layout 2): things got with points, each with one
- * button. Rewards and the inventory use it today, the shop will.
+ * The catalogue: things that are had for points, each on a card with the one
+ * thing that can be done with it. Rewards, the shop and the inventory are
+ * laid out with it.
  */
 
+/** The points there are to spend, at the top of a page where they are spent. */
+@Composable
+public fun PointsBadge(points: Int, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .height(28.dp)
+            .background(theme.selection, RoundedCornerShape(Radii.pill))
+            .padding(horizontal = Space.md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        QuestIcon(Glyph.COIN, size = 13.dp, tint = theme.accent)
+        Text(strings.youHavePoints(points), style = MaterialTheme.typography.labelLarge, color = theme.text, maxLines = 1)
+    }
+}
+
 /**
- * A catalogue screen's header: its name, one line saying what it is for, and
- * whatever belongs at the right — the points the user has, the add button.
+ * Cards in as many columns as fit, all of one width, and of one height along
+ * a row. A row that is not full keeps the width of the others.
  */
 @Composable
-public fun CatalogueHeader(
-    title: String,
-    subtitle: String,
-    trailing: @Composable RowScope.() -> Unit = {},
+public fun <T> CardGrid(
+    items: List<T>,
+    modifier: Modifier = Modifier,
+    minWidth: Dp = 236.dp,
+    card: @Composable (item: T, modifier: Modifier) -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().height(Space.toolbarHeight).padding(horizontal = Space.xl),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.md),
-    ) {
-        Text(title, style = MaterialTheme.typography.headlineSmall, color = theme.text, maxLines = 1)
-        Text(
-            subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = theme.textMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        trailing()
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val columns = ((maxWidth + Space.md) / (minWidth + Space.md)).toInt().coerceIn(1, MAX_COLUMNS)
+        Column(verticalArrangement = Arrangement.spacedBy(Space.md)) {
+            items.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Space.md)) {
+                    row.forEach { card(it, Modifier.weight(1f).fillMaxHeight()) }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
     }
 }
 
-/** "● You have 148 points": the purse, in teal, at the right of a catalogue header. */
-@Composable
-public fun PointsBadge(points: Int) {
-    Row(
-        Modifier
-            .background(theme.accent.copy(alpha = 0.16f), RoundedCornerShape(Radii.pill))
-            .padding(horizontal = Space.md, vertical = Space.xs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.sm),
-    ) {
-        Box(Modifier.size(6.dp).background(theme.accent, CircleShape))
-        Text(
-            strings.youHavePoints(points),
-            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-            color = theme.accent,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
-    }
-}
-
-/** A section of a catalogue, in small capitals, without a rule. */
-@Composable
-public fun CatalogueSection(title: String) {
-    Text(
-        title.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
-        color = theme.textFaint,
-        letterSpacing = 1.sp,
-        modifier = Modifier.padding(top = Space.lg, bottom = Space.sm),
-    )
-}
+private const val MAX_COLUMNS = 4
 
 /**
- * One thing in a catalogue: a ring in its colour, its name and a line about
- * it, its price, a word on whether it can be had, and its one button.
+ * One thing in a catalogue: what it is and a line or two about it, then
+ * whatever stands between the reader and having it, then [footer] — what it
+ * costs or how many there are, and the button.
  *
- * [available] false dims the name and the price, so what can be had now
- * stands out without a second colour; the status line says why not, in words.
- * [secondary] holds the quieter actions, in a reserved slot at the end.
+ * [dimmed] is for what cannot be had now, so that what can stands out without
+ * a second colour. [menu] holds what is done to it rarely.
  */
 @Composable
-public fun CatalogueRow(
+public fun CatalogueCard(
     glyph: Glyph,
-    tint: Color,
     name: String,
     description: String,
-    available: Boolean,
-    price: String?,
-    status: String?,
-    statusWarning: Boolean,
-    action: @Composable () -> Unit,
-    secondary: @Composable RowScope.() -> Unit = {},
+    modifier: Modifier = Modifier,
+    tint: Color = theme.accent,
+    dimmed: Boolean = false,
+    menu: (() -> List<MenuEntry>)? = null,
+    between: @Composable ColumnScope.() -> Unit = {},
+    footer: @Composable RowScope.() -> Unit,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    val shape = RoundedCornerShape(Radii.md)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 72.dp)
-            .background(theme.card, shape)
-            .hoverable(interaction)
-            .padding(horizontal = Space.lg, vertical = Space.md),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.lg),
+    Column(
+        (if (menu == null) modifier else modifier.contextMenu(menu)).card().padding(Space.lg),
+        verticalArrangement = Arrangement.spacedBy(Space.sm),
     ) {
-        Box(
-            Modifier.size(36.dp).background(theme.background, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                Modifier.size(20.dp).border(2.dp, if (available) tint else tint.copy(alpha = 0.5f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                QuestIcon(glyph, size = 10.dp, tint = if (available) tint else tint.copy(alpha = 0.6f))
-            }
-        }
-        Column(Modifier.weight(1f)) {
-            Text(
-                name,
-                style = MaterialTheme.typography.titleMedium,
-                color = if (available) theme.text else theme.textMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (description.isNotBlank()) {
-                Text(
-                    description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = theme.textMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        if (price != null) {
-            Row(
-                Modifier.widthIn(min = 112.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.xs),
-            ) {
-                // Prices are in points, so they wear the points' coin and
-                // teal; the gold spark means XP everywhere in the app.
-                QuestIcon(Glyph.COIN, size = 12.dp, tint = if (available) theme.accent else theme.textFaint)
-                Text(
-                    price,
-                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                    color = if (available) theme.accent else theme.textMuted,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-            }
+        Row(verticalAlignment = Alignment.Top) {
+            GlyphBadge(glyph, if (dimmed) theme.textFaint else tint)
+            Spacer(Modifier.weight(1f))
+            if (menu != null) MenuButton(Glyph.DOTS, strings.actionMore, size = 24.dp, entries = menu)
         }
         Text(
-            status.orEmpty(),
-            style = MaterialTheme.typography.bodySmall,
-            color = if (statusWarning) theme.warning else theme.textMuted,
-            textAlign = TextAlign.End,
-            maxLines = 1,
+            name,
+            style = MaterialTheme.typography.titleMedium,
+            color = if (dimmed) theme.textMuted else theme.text,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.width(StatusWidth),
         )
-        Box(Modifier.widthIn(min = 88.dp), contentAlignment = Alignment.Center) { action() }
-        // Always there, so the keyboard can reach them; quiet until the
-        // pointer is on the row, so the row does not read as a toolbar.
+        if (description.isNotBlank()) {
+            Text(description, style = MaterialTheme.typography.bodySmall, color = theme.textMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+        // Whatever the cards of a row hold, their last lines are level.
+        Spacer(Modifier.weight(1f))
+        between()
         Row(
-            Modifier.width(SecondaryWidth).alpha(if (hovered) 1f else 0.45f),
-            horizontalArrangement = Arrangement.spacedBy(Space.xxs, Alignment.End),
+            Modifier.fillMaxWidth().heightIn(min = 28.dp).padding(top = Space.xs),
             verticalAlignment = Alignment.CenterVertically,
-            content = secondary,
+            horizontalArrangement = Arrangement.spacedBy(Space.sm),
+            content = footer,
         )
     }
 }
 
-/** Room for "112 more points needed", the longest status there is. */
-private val StatusWidth = 168.dp
-
-/** Room for two icon actions. */
-private val SecondaryWidth = 56.dp
-
-/**
- * The add button: the one filled control in a header, in teal, so the way to
- * add is always the most visible thing on a list or a catalogue.
- */
+/** A glyph on a round ground of its own colour, much thinned: what a card is about, before its words are read. */
 @Composable
-public fun AddButton(description: String, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    val shape = RoundedCornerShape(Radii.md)
-    Box(
-        Modifier
-            .size(32.dp)
-            .background(theme.accent.copy(alpha = if (hovered) 0.32f else 0.22f), shape)
-            .focusRing(shape)
-            .clickableRow(interaction = interaction, onClick = onClick)
-            .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) {
-        QuestIcon(Glyph.PLUS, size = 18.dp, tint = theme.accent)
+public fun GlyphBadge(glyph: Glyph, tint: Color, modifier: Modifier = Modifier, size: Dp = 32.dp) {
+    Box(modifier.size(size).background(tint.copy(alpha = 0.14f), RoundedCornerShape(Radii.pill)), contentAlignment = Alignment.Center) {
+        QuestIcon(glyph, size = size * 0.5f, tint = tint)
+    }
+}
+
+/** What something costs, with the coin that says the cost is in points. */
+@Composable
+public fun RowScope.Price(points: Int, affordable: Boolean) {
+    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        QuestIcon(Glyph.COIN, size = 13.dp, tint = if (affordable) theme.accent else theme.textFaint)
+        Text(
+            strings.pointsAmount(points),
+            style = MaterialTheme.typography.labelLarge,
+            color = if (affordable) theme.text else theme.textMuted,
+            maxLines = 1,
+        )
     }
 }

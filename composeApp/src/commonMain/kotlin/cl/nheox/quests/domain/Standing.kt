@@ -2,6 +2,7 @@ package cl.nheox.quests.domain
 
 import cl.nheox.quests.projection.QuestsState
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import kotlin.math.ceil
 
@@ -30,9 +31,11 @@ public data class WeekComparison(
 /**
  * Today's plate: what is still on it and what has been cleared from it.
  *
- * The plate is the Today view — open quests due today or earlier — plus the
- * quests from it finished today, so completing one moves it from [open] to
- * [done] instead of shrinking the total.
+ * The plate is the Today view — open quests due today or earlier — plus every
+ * quest finished today, so completing one moves it from [open] to [done]
+ * instead of shrinking the total. One that was due another day, or on none,
+ * counts as well: it was today's work all the same. This is the one count of
+ * today there is, for the sidebar, the menu bar and Standing alike.
  */
 public data class TodayProgress(
     val done: Int,
@@ -223,15 +226,15 @@ public object Standing {
         var done = 0
         var open = 0
         for (quest in state.quests.values) {
-            val due = quest.dueDate ?: continue
-            if (due.isAfter(today)) continue
-            when {
-                quest.isOpen -> open++
-                quest.isDone && quest.completedAt?.atZone(zone)?.toLocalDate() == today -> done++
-            }
+            if (isOpenToday(quest, today)) open++ else if (isDoneOn(quest, today, zone)) done++
         }
         return TodayProgress(done = done, open = open)
     }
+
+    private fun isOpenToday(quest: Quest, today: LocalDate): Boolean = quest.isOpen && quest.dueDate?.isAfter(today) == false
+
+    private fun isDoneOn(quest: Quest, day: LocalDate, zone: ZoneId): Boolean =
+        quest.isDone && quest.completedAt?.atZone(zone)?.toLocalDate() == day
 
     /**
      * The quests [todayProgress] counts: those finished today first, in the
@@ -241,13 +244,8 @@ public object Standing {
     public fun todayPlate(state: QuestsState, clock: Clock): List<Quest> {
         val zone = clock.zone()
         val today = clock.today()
-        val onPlate = state.quests.values.filter { quest ->
-            val due = quest.dueDate ?: return@filter false
-            !due.isAfter(today) &&
-                (quest.isOpen || quest.isDone && quest.completedAt?.atZone(zone)?.toLocalDate() == today)
-        }
-        val done = onPlate.filter { it.isDone }.sortedWith(compareBy<Quest> { it.completedAt }.thenBy { it.id })
-        return done + rankByScore(onPlate.filter { it.isOpen }, clock)
+        val done = state.quests.values.filter { isDoneOn(it, today, zone) }.sortedWith(compareBy<Quest> { it.completedAt }.thenBy { it.id })
+        return done + rankByScore(state.openQuests.filter { isOpenToday(it, today) }, clock)
     }
 
     /** Whole days a quest has been overdue: 0 when it fell overdue today. */

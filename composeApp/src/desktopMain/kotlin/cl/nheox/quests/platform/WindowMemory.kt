@@ -1,6 +1,7 @@
 package cl.nheox.quests.platform
 
 import java.awt.GraphicsEnvironment
+import java.awt.Rectangle
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Properties
@@ -20,31 +21,35 @@ public data class WindowBounds(val x: Int, val y: Int, val width: Int, val heigh
  * window filling the screen rather than full screen.
  */
 public object WindowMemory {
+    /** The smallest window every screen of the app still fits in. */
+    public const val MIN_WIDTH: Int = 900
+    public const val MIN_HEIGHT: Int = 600
+
     private const val FILE = "window.properties"
 
     public fun load(dir: Path = AppPaths.configDir()): WindowBounds? = runCatching {
         val file = dir.resolve(FILE)
         if (!Files.isRegularFile(file)) return null
-        val props = Properties().apply { Files.newInputStream(file).use { load(it) } }
-        val bounds = WindowBounds(
-            props.getProperty("x").toInt(),
-            props.getProperty("y").toInt(),
-            props.getProperty("width").toInt(),
-            props.getProperty("height").toInt(),
-        )
-        bounds.takeIf { it.width >= MIN_WIDTH && it.height >= MIN_HEIGHT && onAScreen(it) }
+        val saved = Properties().apply { Files.newInputStream(file).use { load(it) } }
+        fun number(name: String) = saved.getProperty(name).toInt()
+        WindowBounds(
+            x = number("x"),
+            y = number("y"),
+            width = maxOf(number("width"), MIN_WIDTH),
+            height = maxOf(number("height"), MIN_HEIGHT),
+        ).takeIf(::onAScreen)
     }.getOrNull()
 
     public fun save(bounds: WindowBounds, dir: Path = AppPaths.configDir()) {
         runCatching {
             Files.createDirectories(dir)
-            val props = Properties().apply {
+            val saved = Properties().apply {
                 setProperty("x", bounds.x.toString())
                 setProperty("y", bounds.y.toString())
                 setProperty("width", bounds.width.toString())
                 setProperty("height", bounds.height.toString())
             }
-            Files.newOutputStream(dir.resolve(FILE)).use { props.store(it, "Quests main window, this device only") }
+            Files.newOutputStream(dir.resolve(FILE)).use { saved.store(it, "Quests main window, this device only") }
         }
     }
 
@@ -59,12 +64,9 @@ public object WindowMemory {
      * since been unplugged must not leave the window opening off every screen.
      */
     private fun onAScreen(bounds: WindowBounds): Boolean = runCatching {
-        val title = java.awt.Rectangle(bounds.x, bounds.y, bounds.width, 40)
+        val title = Rectangle(bounds.x, bounds.y, bounds.width, 40)
         GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.any { device ->
             device.defaultConfiguration.bounds.intersects(title)
         }
     }.getOrDefault(true)
-
-    private const val MIN_WIDTH = 640
-    private const val MIN_HEIGHT = 420
 }

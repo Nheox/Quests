@@ -5,67 +5,34 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import cl.nheox.quests.domain.Clock
 import cl.nheox.quests.domain.Energy
-import cl.nheox.quests.domain.LaunchView
 import cl.nheox.quests.domain.Quest
+import cl.nheox.quests.domain.QuestSection
 import cl.nheox.quests.domain.QuestView
-import cl.nheox.quests.domain.SortKey
+import cl.nheox.quests.domain.Sections
+import cl.nheox.quests.domain.Shop
 import cl.nheox.quests.domain.SortOrder
 import cl.nheox.quests.domain.Sorting
+import cl.nheox.quests.domain.SuggestContext
+import cl.nheox.quests.domain.Suggester
+import cl.nheox.quests.domain.Suggestion
 import cl.nheox.quests.domain.Views
-import cl.nheox.quests.domain.QuickAdd
 import cl.nheox.quests.projection.QuestDraft
 import cl.nheox.quests.projection.QuestStore
 import cl.nheox.quests.projection.QuestsState
+import cl.nheox.quests.ui.components.TypingFocus
+import cl.nheox.quests.ui.planner.PlanBoard
+import cl.nheox.quests.ui.planner.PlanSlot
+import cl.nheox.quests.ui.planner.PlannerState
+import cl.nheox.quests.ui.planner.planMove
+import cl.nheox.quests.ui.planner.planSelect
 import cl.nheox.quests.ui.screens.flatten
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
+import kotlin.random.Random
 
-/** Which top-level screen is showing. */
-public sealed interface Route {
-    /** The launch view (§7.5): where things stand, at a glance. */
-    public data object Standing : Route
-
-    public data class Quests(val view: QuestView) : Route
-
-    public data object Skills : Route
-
-    public data object Rewards : Route
-
-    public data object Inventory : Route
-
-    /** Things to buy with reward points, kept apart from the rewards the user invents. */
-    public data object Shop : Route
-
-    public data object Profile : Route
-
-    public data object Scratchpad : Route
-
-    public data object Insight : Route
-
-    public data object Settings : Route
-}
-
-private val GroupedViews = setOf(QuestView.TODAY, QuestView.OVERDUE, QuestView.UPCOMING, QuestView.ALL)
-
-/** The screen a [LaunchView] setting opens the app on. */
-public fun launchRoute(view: LaunchView): Route = when (view) {
-    LaunchView.STANDING -> Route.Standing
-    LaunchView.TODAY -> Route.Quests(QuestView.TODAY)
-    LaunchView.ALL -> Route.Quests(QuestView.ALL)
-    LaunchView.PLAN -> Route.Quests(QuestView.PLAN)
-}
-
-/** A modal layer over whatever is showing. */
-public sealed interface Overlay {
-    public data object CommandPalette : Overlay
-
-    public data object Suggester : Overlay
-
-    public data class Reschedule(val questIds: List<String>) : Overlay
-
-    public data class SkillPicker(val questIds: List<String>) : Overlay
-
-    /** "Move under…": a new parent for these quests, chosen in the picker. */
-    public data class MoveUnder(val questIds: List<String>) : Overlay
-}
+/** What was held down during a click on a quest, which decides how it is chosen. */
+public enum class Click { PLAIN, ADD, RANGE }
 
 /**
  * All of the UI's own state — what is selected, what is being searched, which
@@ -86,6 +53,24 @@ public class AppState(
 
     public var sort: SortOrder by mutableStateOf(Views.defaultSort((route as? Route.Quests)?.view ?: QuestView.TODAY))
 
+    /**
+     * The minute it is, for everything on screen that depends on the time.
+     * [tick] keeps it true, so a window left open overnight shows the right
+     * day in the morning rather than when something next happens to redraw it.
+     */
+    public var now: LocalDateTime by mutableStateOf(currentMinute())
+        private set
+
+    public val today: LocalDate get() = now.toLocalDate()
+
+    public fun tick() {
+        now = currentMinute()
+    }
+
+    private fun currentMinute(): LocalDateTime = clock.localNow().truncatedTo(ChronoUnit.MINUTES)
+
+    public val planner: PlannerState = PlannerState(clock)
+
     public var selectedId: String? by mutableStateOf(null)
 
     /** The multi-selection for bulk operations. Empty means "just the cursor". */
@@ -95,28 +80,55 @@ public class AppState(
     public var searchOpen: Boolean by mutableStateOf(false)
         private set
 
+    public var searchQuery: String by mutableStateOf("")
+
     /** The manual, open beside whatever is showing (F1). */
     public var manualOpen: Boolean by mutableStateOf(false)
         private set
 
     public fun toggleManual() {
+        putSidebarAway()
         manualOpen = !manualOpen
     }
 
-    public var searchQuery: String by mutableStateOf("")
+    /** The sidebar, which gives its room to the week on a small screen. */
+    public var sidebarOpen: Boolean by mutableStateOf(true)
+        private set
+
+    /** Whether the window is too narrow to give it a column. Opened there, it lies over the page. */
+    public var sidebarFloats: Boolean by mutableStateOf(false)
+        private set
+
+    /** Whether it is beside the page, rather than over it or away. */
+    public val sidebarBeside: Boolean get() = sidebarOpen && !sidebarFloats
+
+    public fun toggleSidebar() {
+        sidebarOpen = !sidebarOpen
+    }
+
+    /** It opens and closes by itself when the window becomes wide enough for it or stops being so. */
+    public fun fitSidebar(fits: Boolean) {
+        sidebarOpen = fits
+        sidebarFloats = !fits
+    }
+
+    /** One that lies over the page has done its work once something was chosen in it. */
+    private fun putSidebarAway() {
+        if (sidebarFloats) sidebarOpen = false
+    }
 
     public var overlay: Overlay? by mutableStateOf(null)
 
+    /** The new-quest column, open in place of the details. */
     public var quickAddOpen: Boolean by mutableStateOf(false)
         private set
 
     public var quickAddText: String by mutableStateOf("")
 
-    /**
-     * The "+" asked the current screen for something new — a skill, a
-     * reward, an item, a note. Each screen opens its own form while this is
-     * set and clears it when the form closes; leaving the screen clears it too.
-     */
+    /** Whether the keyboard is in that column. Its keys are then about the quest being written, and not the chosen one. */
+    public var writing: Boolean by mutableStateOf(false)
+
+    /** "New" on the scratchpad: the keyboard goes to its line, which takes it and clears this. */
     public var adding: Boolean by mutableStateOf(false)
 
     /**
@@ -126,13 +138,10 @@ public class AppState(
      */
     public var draft: QuestDraft by mutableStateOf(QuestDraft(title = ""))
 
-    /**
-     * True while a text field has focus.
-     *
-     * Single-letter shortcuts are suspended while it is set, because otherwise
-     * typing "d" into a quest title would duplicate the quest behind the field.
-     */
-    public var typing: Boolean by mutableStateOf(false)
+    /** Which text field has the keyboard: single-letter shortcuts wait while one does. */
+    public val typingFocus: TypingFocus = TypingFocus()
+
+    public val typing: Boolean get() = typingFocus.active
 
     public var message: String? by mutableStateOf(null)
 
@@ -146,35 +155,33 @@ public class AppState(
         private set
 
     /** "What now?": the best few open quests for the energy and time there are. */
-    public fun suggestions(state: QuestsState, count: Int = 3): List<cl.nheox.quests.domain.Suggestion> =
-        cl.nheox.quests.domain.Suggester.suggest(
-            quests = state.quests.values.filter { it.id !in suggesterSkip },
-            context = cl.nheox.quests.domain.SuggestContext(
-                energy = energy(state),
-                minutesAvailable = suggesterMinutes,
-                today = clock.today(),
-                skills = state.skills,
-            ),
-            count = count,
-        )
+    public fun suggestions(state: QuestsState, count: Int = 3): List<Suggestion> = Suggester.suggest(
+        quests = state.openQuests.filter { it.id !in suggesterSkip },
+        context = SuggestContext(
+            energy = energy(state),
+            minutesAvailable = suggesterMinutes,
+            today = today,
+            skills = state.skills,
+        ),
+        count = count,
+    )
 
     public fun openSuggester() {
         suggesterSkip = emptySet()
         overlay = Overlay.Suggester
     }
 
-    /** A Fresh draw from the shop: the current picks step aside for the next ones. */
+    /** The current picks step aside for the next ones, which is what a Fresh draw from the shop is for. */
     public fun freshDraw(state: QuestsState) {
         suggesterSkip = suggesterSkip + suggestions(state).map { it.quest.id }
-        overlay = Overlay.Suggester
     }
 
     /**
-     * The Plan branches folded away. Here rather than in the Plan screen so the
+     * The tree's branches folded away. Here rather than in its screen so the
      * arrow keys walk the same rows the tree shows, and so a branch stays
      * folded while the user is off in another view.
      */
-    public var planCollapsed: Set<String> by mutableStateOf(emptySet())
+    public var treeCollapsed: Set<String> by mutableStateOf(emptySet())
         private set
 
     /** The skills the Balance radar shows; null means the strongest few. Kept for the session. */
@@ -194,8 +201,12 @@ public class AppState(
     public var skillFilter: String? by mutableStateOf(null)
         private set
 
-    public val currentView: QuestView?
-        get() = (route as? Route.Quests)?.view
+    public val currentView: QuestView? get() = (route as? Route.Quests)?.view
+
+    /** Showing the week itself, rather than what a search found over it. */
+    public val planning: Boolean get() = currentView == QuestView.WEEK && !searching
+
+    public val searching: Boolean get() = searchOpen && searchQuery.isNotBlank()
 
     /** All, narrowed to one skill's open quests; again to clear it. */
     public fun showSkill(id: String) {
@@ -209,17 +220,38 @@ public class AppState(
     }
 
     public fun go(route: Route) {
+        putSidebarAway()
         skillFilter = null
         adding = false
+        closeSearch()
+        planner.stopAdding()
+        planner.inspecting = false
         this.route = route
         (route as? Route.Quests)?.let { sort = Views.defaultSort(it.view) }
-        // Standing has no cursor. A selection carried in from a list would stay
-        // live but out of sight there, and Space would complete it unseen.
-        if (route == Route.Standing) selectedId = null
+        // The cursor belongs to the page that was left. Carried along, it could
+        // be on a quest the new page does not show, and Space would complete
+        // that one unseen.
+        selectedId = null
         clearMarks()
     }
 
     public fun goToView(view: QuestView): Unit = go(Route.Quests(view))
+
+    /**
+     * Shows a quest where it belongs, with its details open: on its day while
+     * the week is showing, and otherwise in the list it is in.
+     */
+    public fun open(quest: Quest) {
+        if (currentView == QuestView.WEEK && quest.isOpen) {
+            putSidebarAway()
+            closeSearch()
+            quest.dueDate?.let { planner.reveal(maxOf(it, today)) }
+            planSelect(quest.id, store.state.value)
+        } else {
+            goToView(Views.home(quest, clock))
+            selectedId = quest.id
+        }
+    }
 
     public fun openSearch() {
         searchOpen = true
@@ -231,13 +263,14 @@ public class AppState(
     }
 
     /**
-     * Starts a new quest. In a list it opens in the detail column; on
-     * Standing, as a bar under the title. Anywhere else there is nowhere to
-     * show it, so it opens over Today, where a new quest most often belongs.
+     * Starts a new quest in the column at the right. Where there is no list
+     * for it to show up in, it opens over the planner, which has a place for
+     * every quest, dated or not.
      */
     public fun openQuickAdd() {
-        if (route !is Route.Quests && route != Route.Standing) go(Route.Quests(QuestView.TODAY))
+        if (route !is Route.Quests) go(Route.Planner)
         if (!quickAddOpen) draft = QuestDraft(title = "", dueDate = defaultDueDate())
+        planner.stopAdding()
         quickAddOpen = true
     }
 
@@ -265,24 +298,19 @@ public class AppState(
      * it in the editor. Returns its id, or null when there was nothing to add.
      */
     public fun submitDraft(): String? {
-        val parsed = QuickAdd.parse(quickAddText, clock.today())
-        if (parsed.title.isBlank()) return null
-        val base = draft
-        val skillIds = base.skillIds + parsed.skillNames.map { store.findOrCreateSkill(it) }
-        val id = store.createQuest(
-            base.copy(
-                title = parsed.title,
-                difficulty = parsed.difficulty ?: base.difficulty,
-                fear = parsed.fear ?: base.fear,
-                urgency = parsed.urgency ?: base.urgency,
-                estimatedMinutes = parsed.estimatedMinutes ?: base.estimatedMinutes,
-                dueDate = parsed.dueDate ?: base.dueDate,
-                dueTime = parsed.dueTime ?: base.dueTime,
-                repetition = parsed.repetition ?: base.repetition,
-                skillIds = skillIds,
-            ),
-        )
+        val id = store.createFromLine(quickAddText, draft) ?: return null
         closeQuickAdd()
+        selectedId = id
+        if (currentView == QuestView.WEEK) {
+            store.state.value.quests[id]?.dueDate?.let { planner.reveal(it) }
+            planner.inspecting = true
+        }
+        return id
+    }
+
+    /** Adds a line typed into one of the planner's days, and leaves the line open for the next. */
+    public fun addToPlan(line: String, slot: PlanSlot): String? {
+        val id = store.createFromLine(line, QuestDraft(title = "", dueDate = slot.date)) ?: return null
         selectedId = id
         return id
     }
@@ -292,7 +320,8 @@ public class AppState(
      * day a dated list is about, so the new quest shows up in the list it was
      * added from. Other lists add undated quests.
      */
-    public fun defaultDueDate(): java.time.LocalDate? = when (currentView) {
+    public fun defaultDueDate(): LocalDate? = when (currentView) {
+        QuestView.WEEK -> planner.slot.date
         QuestView.TODAY -> clock.today()
         QuestView.TOMORROW, QuestView.UPCOMING -> clock.today().plusDays(1)
         else -> null
@@ -300,9 +329,9 @@ public class AppState(
 
     public fun closeQuickAdd() {
         quickAddOpen = false
+        writing = false
         quickAddText = ""
         draft = QuestDraft(title = "")
-        typing = false
     }
 
     public fun toggleMark(id: String) {
@@ -317,8 +346,54 @@ public class AppState(
         marked = emptySet()
     }
 
+    /**
+     * A click on a quest in [list], the way clicks choose files everywhere:
+     * alone it goes to that quest, with Cmd or Ctrl it adds it to the ones
+     * already chosen, and with Shift it takes everything up to it.
+     */
+    public fun click(id: String, list: List<Quest>, how: Click = Click.PLAIN) {
+        when (how) {
+            Click.PLAIN -> clearMarks()
+            Click.ADD -> marked = if (marked.isEmpty()) setOfNotNull(selectedId, id) else if (id in marked) marked - id else marked + id
+            Click.RANGE -> {
+                val from = list.indexOfFirst { it.id == selectedId }
+                val to = list.indexOfFirst { it.id == id }
+                if (from >= 0 && to >= 0) {
+                    markAll(list.subList(minOf(from, to), maxOf(from, to) + 1).map { it.id })
+                    // The cursor stays, so the next one is measured from the same end.
+                    return
+                }
+            }
+        }
+        select(id, list)
+    }
+
     /** The ids a command should act on: the marked set, or else the cursor. */
     public fun targets(): List<String> = marked.ifEmpty { listOfNotNull(selectedId) }.toList()
+
+    /**
+     * What a command given on one quest acts on — a right-click on it, or
+     * picking it up: the whole marked set when it is part of it, and only
+     * that quest when it is not.
+     */
+    public fun targets(on: String): List<String> = if (on in marked) marked.toList() else listOf(on)
+
+    /** A click on a quest's box: finishes it, or opens it again. */
+    public fun toggleDone(quest: Quest) {
+        val one = listOf(quest.id)
+        if (quest.isOpen) store.completeAll(one) else store.reopenAll(one)
+    }
+
+    /** Finishes quests, or gives up on them. They leave the list, so the marks on them go too. */
+    public fun complete(ids: Collection<String>) {
+        store.completeAll(ids)
+        clearMarks()
+    }
+
+    public fun fail(ids: Collection<String>) {
+        store.failAll(ids)
+        clearMarks()
+    }
 
     /**
      * Deletes at once, with Undo in the snackbar rather than a dialog first
@@ -336,72 +411,73 @@ public class AppState(
         message = text
     }
 
+    /** Says that a change was made — unless it was not, in which case it is being said why. */
+    public fun confirm(text: String) {
+        if (store.saved) notify(text)
+    }
+
     public fun dismissMessage() {
         message = null
     }
 
     /**
-     * The visible, filtered, sorted list for the current view.
+     * The quests the current view shows, in the order it shows them — which
+     * is the order the arrow keys walk, so the cursor never jumps somewhere
+     * the eye did not expect: the week day by day, the tree branch by branch,
+     * a list heading by heading.
+     */
+    public fun visibleQuests(state: QuestsState): List<Quest> = when {
+        planning -> planBoard(state).quests
+        currentView == QuestView.PLAN && !searching -> flatten(state, treeCollapsed, clock).map { it.quest }
+        else -> sections(state).flatMap { it.quests }
+    }
+
+    /**
+     * The current list, cut into its headings.
      *
      * Search deliberately escapes the current view: looking for something you
      * half-remember is not a question about today, and having to guess which
-     * list it is in before searching would make the search useless.
+     * list it is in before searching would make the search useless. What it
+     * finds can be finished as well as open, so it comes without headings,
+     * the open ones first.
      */
-    /**
-     * The quests the current view shows, in the order it shows them — which
-     * is the order the arrow keys walk, so the cursor never jumps somewhere
-     * the eye did not expect. Plan is its tree, a grouped list its groups.
-     */
-    public fun visibleQuests(state: QuestsState): List<Quest> {
+    public fun sections(state: QuestsState): List<QuestSection> {
         val view = currentView ?: return emptyList()
-        val query = searchQuery.trim()
-        val searching = searchOpen && query.isNotEmpty()
-        if (view == QuestView.PLAN && !searching) {
-            return flatten(state, planCollapsed, clock).map { it.quest }
+        if (searching) {
+            val found = sorted(search(state, searchQuery), state)
+            return if (found.isEmpty()) emptyList() else listOf(QuestSection(null, found.sortedByDescending { it.isOpen }))
         }
         val skill = skillFilter
-        val pool = when {
-            searching -> search(state, query)
-            skill != null -> Views.filter(view, state.quests.values, clock).filter { skill in it.skillIds }
-            else -> Views.filter(view, state.quests.values, clock)
-        }
-        val sorted = Sorting.sort(pool, sort, state.skills, randomSeed, clock)
-        return if (grouped(view)) Sorting.groupByDue(sorted, clock).values.flatten() else sorted
+        val pool = Views.filter(view, state.quests.values, clock).filter { skill == null || skill in it.skillIds }
+        return Sections.of(view, sorted(pool, state), sort, clock)
     }
 
-    /**
-     * Whether a list shows its quests under due-date headings.
-     *
-     * Today holds what is late and what is due, Upcoming the days ahead, All
-     * everything, so each splits into kinds worth a heading — Overdue in red
-     * above Today, Tomorrow above This week. Inside a heading the list keeps
-     * its own order, priority by default. Random is the one sort the headings
-     * would fight, since it promises no order at all.
-     */
-    public fun grouped(view: QuestView): Boolean =
-        view in GroupedViews && sort.key != SortKey.RANDOM
+    private fun sorted(quests: List<Quest>, state: QuestsState): List<Quest> =
+        Sorting.sort(quests, sort, state.skills, randomSeed, clock)
 
-    /** Folds or unfolds a Plan branch. */
+    public fun planBoard(state: QuestsState): PlanBoard = planner.board(state.quests.values)
+
+    /** Folds or unfolds a branch of the tree. */
     public fun setCollapsed(id: String, collapsed: Boolean) {
-        planCollapsed = if (collapsed) planCollapsed + id else planCollapsed - id
+        treeCollapsed = if (collapsed) treeCollapsed + id else treeCollapsed - id
     }
 
     public fun expandAll() {
-        planCollapsed = emptySet()
+        treeCollapsed = emptySet()
     }
 
     /** Folds every branch that has open sub-quests, leaving the top level. */
     public fun collapseAll(state: QuestsState) {
-        planCollapsed = state.openQuests.mapNotNull { it.parentId }.toSet()
+        treeCollapsed = state.openQuests.mapNotNull { it.parentId }.toSet()
     }
 
     /**
-     * Shows a quest where it sits in the hierarchy: the Plan view, with every
+     * Shows a quest where it sits in the hierarchy: the tree, with every
      * branch above it unfolded and the cursor on it.
      */
-    public fun showInPlan(id: String, state: QuestsState) {
+    public fun showInTree(id: String, state: QuestsState) {
         val quest = state.quests[id] ?: return
-        planCollapsed = planCollapsed - state.ancestors(quest.id).map { it.id }.toSet()
+        treeCollapsed = treeCollapsed - state.ancestors(quest.id).map { it.id }.toSet()
         go(Route.Quests(QuestView.PLAN))
         selectedId = id
     }
@@ -425,10 +501,16 @@ public class AppState(
 
     /** Energy as the schedule or the manual setting has it, plus any coffee still working. */
     public fun energy(state: QuestsState): Int =
-        (Energy.current(state.profile, clock.localNow().toLocalTime()) +
-            cl.nheox.quests.domain.Shop.energyBonus(state.items.values, clock.now())).coerceIn(0, 100)
+        (Energy.current(state.profile, now.toLocalTime()) + Shop.energyBonus(state.items.values, clock.now())).coerceIn(0, 100)
 
-    /** Moves the cursor, keeping it inside the list. */
+    /** The row the cursor was last on, for when the quest there has gone. */
+    private var row = 0
+
+    /**
+     * Moves the cursor, keeping it inside the list. When the quest it was on
+     * has left the list — finished, usually — it carries on from that place
+     * instead of starting again at the top.
+     */
     public fun moveCursor(list: List<Quest>, delta: Int) {
         if (list.isEmpty()) {
             selectedId = null
@@ -436,37 +518,53 @@ public class AppState(
         }
         val index = list.indexOfFirst { it.id == selectedId }
         val next = when {
-            index < 0 -> if (delta > 0) 0 else list.lastIndex
-            else -> (index + delta).coerceIn(0, list.lastIndex)
-        }
+            index >= 0 -> index + delta
+            selectedId == null -> if (delta > 0) 0 else list.lastIndex
+            else -> if (delta > 0) row else row - 1
+        }.coerceIn(0, list.lastIndex)
+        row = next
         selectedId = list[next].id
     }
 
-    public fun selectRandom(list: List<Quest>) {
+    /** Puts the cursor on [id], as a click does, and remembers where in [list] that is. */
+    public fun select(id: String, list: List<Quest>) {
+        selectedId = id
+        row = list.indexOfFirst { it.id == id }.coerceAtLeast(0)
+    }
+
+    /** Reschedules from anywhere; in the planner the cursor goes along to the new day. */
+    public fun moveToDay(ids: Collection<String>, date: LocalDate?) {
+        if (ids.isEmpty()) return
+        if (planning) planMove(ids, PlanSlot(date)) else store.moveToDay(ids, date)
+    }
+
+    /** Closes the details beside a list or the week. In the week the quest stays under the cursor. */
+    public fun closeInspector() {
+        if (planning) planner.inspecting = false else selectedId = null
+    }
+
+    public fun selectRandom(list: List<Quest>, state: QuestsState) {
         val open = list.filter { it.isOpen }
         if (open.isEmpty()) return
         randomSeed = clock.nowMillis()
-        selectedId = open.random(kotlin.random.Random(randomSeed)).id
+        val pick = open.random(Random(randomSeed)).id
+        if (planning) planSelect(pick, state) else select(pick, list)
     }
 
-    /**
-     * The way out of whatever is currently in the way, one layer at a time.
-     *
-     * Clearing [typing] is not incidental. An overlay that owned a text field
-     * leaves the flag set when it is dismissed, and a stuck flag suspends every
-     * single-letter shortcut in the app — the keyboard appears to stop working
-     * and nothing says why.
-     */
+    /** The way out of whatever is currently in the way, one layer at a time. */
     public fun escape() {
         when {
             overlay != null -> overlay = null
+            planner.drag.active -> planner.drag.cancel()
+            sidebarOpen && sidebarFloats -> sidebarOpen = false
             manualOpen -> manualOpen = false
             adding -> adding = false
+            planner.adding != null -> planner.stopAdding()
             quickAddOpen -> closeQuickAdd()
             searchOpen -> closeSearch()
             marked.isNotEmpty() -> clearMarks()
+            planning && planner.inspecting -> planner.inspecting = false
             else -> selectedId = null
         }
-        typing = false
     }
 }

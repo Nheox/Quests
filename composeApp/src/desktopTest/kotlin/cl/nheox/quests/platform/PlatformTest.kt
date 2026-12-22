@@ -1,14 +1,16 @@
 package cl.nheox.quests.platform
 
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import java.nio.file.Files
-import java.nio.file.Path
-import java.nio.charset.StandardCharsets
 
 /**
  * The desktop-only plumbing.
@@ -57,14 +59,14 @@ class SingleInstanceTest {
     fun `a command reaches the listening instance`() {
         val primary = SingleInstance(runtimeDir)
         assertTrue(primary.claim())
-        val received = java.util.concurrent.LinkedBlockingQueue<SingleInstance.Command>()
+        val received = LinkedBlockingQueue<SingleInstance.Command>()
         try {
             assertTrue(primary.listen { received.put(it) })
 
             val secondary = SingleInstance(runtimeDir)
             assertTrue(secondary.send(SingleInstance.Command.CAPTURE))
 
-            val delivered = received.poll(5, java.util.concurrent.TimeUnit.SECONDS)
+            val delivered = received.poll(5, TimeUnit.SECONDS)
             assertEquals(SingleInstance.Command.CAPTURE, delivered)
         } finally {
             primary.release()
@@ -145,7 +147,7 @@ class GnomeKeybindingTest {
 
     @Test
     fun `the command the binding runs is the documented one`() {
-        // §8.3: the compositor owns the shortcut and runs this; the app does not
+        // §8.6: the compositor owns the shortcut and runs this; the app does not
         // grab a key itself.
         assertEquals("quests --capture", GnomeKeybinding.COMMAND)
     }

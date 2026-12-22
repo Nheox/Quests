@@ -116,11 +116,12 @@ public enum class Language {
  * The screen the app opens on (§7.5).
  *
  * Stored by name in a settings event. A name this version does not know — a
- * newer release's choice, or a hand edit — opens [STANDING], the default,
+ * newer release's choice, or a hand edit — opens [PLANNER], the default,
  * rather than failing or quietly keeping an older choice.
  */
 @Serializable
 public enum class LaunchView {
+    PLANNER,
     STANDING,
     TODAY,
     ALL,
@@ -128,8 +129,7 @@ public enum class LaunchView {
 }
 
 /**
- * Light or dark, or whatever the system uses (DESIGN §8: the system's
- * appearance is followed by default, with an explicit override).
+ * Light or dark. The system decides unless Settings says otherwise.
  *
  * Stored by name in a settings event; an unknown name means [SYSTEM].
  */

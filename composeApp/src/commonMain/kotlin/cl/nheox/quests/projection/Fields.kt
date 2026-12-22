@@ -130,7 +130,7 @@ internal fun Settings.withField(key: String, value: JsonElement): Settings = whe
     // this version cannot open — a newer release's choice, or a hand edit —
     // means the planner, not whichever older choice the log happened to hold
     // before it.
-    SettingsFields.LAUNCH_VIEW -> copy(launchView = value.oneOf(LaunchView.entries) ?: LaunchView.STANDING)
+    SettingsFields.LAUNCH_VIEW -> copy(launchView = value.oneOf(LaunchView.entries) ?: LaunchView.PLANNER)
     // The same rule: a theme this version does not know follows the system.
     SettingsFields.THEME -> copy(theme = value.oneOf(ThemeMode.entries) ?: ThemeMode.SYSTEM)
     else -> null

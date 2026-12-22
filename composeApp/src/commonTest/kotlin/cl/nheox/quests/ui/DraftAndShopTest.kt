@@ -9,6 +9,7 @@ import cl.nheox.quests.events.FileEventLog
 import cl.nheox.quests.events.Vault
 import cl.nheox.quests.projection.QuestDraft
 import cl.nheox.quests.projection.QuestStore
+import cl.nheox.quests.projection.completeQuest
 import java.nio.file.Path
 import java.time.Instant
 import java.time.LocalDate
@@ -126,26 +127,5 @@ class DraftAndShopTest {
         assertFalse(store.buy(Shop.BOOSTER))
         assertTrue(state().items.isEmpty())
         assertEquals(0, state().profile.rewardPointBalance)
-    }
-
-    @Test
-    fun `the manual parses into titled sections`() {
-        val sections = Manual.parse(
-            """
-            # Quests
-
-            Intro line.
-
-            ## First
-            A **bold** paragraph
-            over two lines.
-
-            - one
-            - two
-            """.trimIndent(),
-        )
-        assertEquals(listOf("", "First"), sections.map { it.title })
-        assertEquals(3, sections[1].blocks.size)
-        assertEquals("A **bold** paragraph over two lines.", sections[1].blocks.first().text)
     }
 }

@@ -1,11 +1,12 @@
 package cl.nheox.quests.domain
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 /**
  * Table-driven tests for the priority score (§5.6).
@@ -254,7 +255,7 @@ class PriorityTest {
         val expected = listOf("short", "alpha", "q1", "q2", "long")
         assertEquals(expected, Priority.order(quests, clock).map { it.id })
         assertEquals(expected, Priority.order(quests.reversed(), clock).map { it.id }, "the order is total")
-        assertEquals(expected, Priority.order(quests.shuffled(kotlin.random.Random(7)), clock).map { it.id })
+        assertEquals(expected, Priority.order(quests.shuffled(Random(7)), clock).map { it.id })
     }
 
     @Test

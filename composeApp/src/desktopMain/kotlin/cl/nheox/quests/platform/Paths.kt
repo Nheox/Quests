@@ -59,6 +59,9 @@ public object AppPaths {
 
     public fun pendingVaultFile(): Path = configDir().resolve("vault.next")
 
+    /** The installed app's own program, as jpackage reports it; null for a development run. */
+    public fun launcher(): String? = System.getProperty("jpackage.app-path")?.takeIf { Files.isExecutable(Paths.get(it)) }
+
     /** Offered on first run; never used without the user saying so. */
     public fun defaultVault(): Path = home.resolve(Vault.DEFAULT_FOLDER_NAME)
 

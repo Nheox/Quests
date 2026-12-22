@@ -4,8 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -26,6 +24,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import cl.nheox.quests.Os
 import cl.nheox.quests.ui.theme.Motion
 import cl.nheox.quests.ui.theme.Radii
 import cl.nheox.quests.ui.theme.Space
@@ -48,18 +50,30 @@ import kotlinx.coroutines.delay
  * button reasonably presses Control, which does nothing.
  */
 public object KeyLabels {
-    public val isMac: Boolean = System.getProperty("os.name").orEmpty().lowercase().contains("mac")
+    /** Apple's order: Control, Shift, Command. */
+    private val macModifiers = listOf("Meta" to "⌃", "Shift" to "⇧", "Ctrl" to "⌘")
 
-    public fun format(spec: String): String {
-        if (!isMac) return spec
-        val parts = spec.split('+')
-        if (parts.size == 1) return spec
-        val keys = parts.last()
-        val modifiers = parts.dropLast(1).map { it.lowercase() }
-        // Apple's order: Control, Option, Shift, Command.
-        val order = listOf("alt" to "⌥", "shift" to "⇧", "ctrl" to "⌘", "cmd" to "⌘")
-        val glyphs = order.filter { (name, _) -> name in modifiers }.joinToString("") { it.second }
-        return glyphs + keys
+    private val arrows = mapOf("Left" to "←", "Right" to "→", "Up" to "↑", "Down" to "↓")
+    private val macKeys = arrows + macModifiers + mapOf("Del" to "⌫", "Enter" to "↩")
+    private val names = macKeys.keys + listOf("Alt", "Space", "Esc", "Tab", "Home", "PageUp", "PageDown")
+    private val functionKey = Regex("F\\d+")
+
+    /** Whether [text] is a key, with or without others held down, rather than something to type: "Ctrl+N", "Space", "X". */
+    public fun isKey(text: String): Boolean =
+        text.length == 1 || text.split('+').all { it.length == 1 || it in names || functionKey.matches(it) }
+
+    /** [spec] as this computer writes it. Several keys, set apart by spaces, stay several. */
+    public fun format(spec: String): String = format(spec, Os.isMac)
+
+    internal fun format(spec: String, mac: Boolean): String = spec.split(' ').joinToString("  ") { one(it, mac) }
+
+    private fun one(spec: String, mac: Boolean): String {
+        // A lone "+" is a key too, not a separator with nothing on either side.
+        val parts = if (spec.length > 1) spec.split('+') else listOf(spec)
+        val key = parts.last()
+        val held = parts.dropLast(1)
+        if (!mac) return (held + (arrows[key] ?: key)).joinToString("+")
+        return macModifiers.filter { (name, _) -> name in held }.joinToString("") { it.second } + (macKeys[key] ?: key)
     }
 }
 
@@ -69,7 +83,8 @@ public object KeyLabels {
  *
  * The delay is the platform's own rhythm: long enough that sweeping the
  * pointer across a toolbar does not flash a row of labels, short enough that
- * someone who stops to wonder gets an answer.
+ * someone who stops to wonder gets an answer. Whoever clicks it has not
+ * wondered, and gets none until the pointer comes back.
  */
 @Composable
 public fun Hinted(
@@ -80,14 +95,16 @@ public fun Hinted(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val origin = LocalFocusOrigin.current
     var focused by remember { mutableStateOf(false) }
     var settled by remember { mutableStateOf(false) }
-    LaunchedEffect(hovered) {
-        if (hovered) {
+    var clicked by remember { mutableStateOf(false) }
+    LaunchedEffect(hovered, clicked) {
+        settled = false
+        if (!hovered) clicked = false
+        if (hovered && !clicked) {
             delay(HoverDelayMillis)
             settled = true
-        } else {
-            settled = false
         }
     }
     val visible = remember { MutableTransitionState(false) }
@@ -98,7 +115,12 @@ public fun Hinted(
     Box(
         modifier
             .hoverable(interaction)
-            .onFocusChanged { focused = it.hasFocus },
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) clicked = true
+                }
+            }
+            .onFocusChanged { focused = it.hasFocus && origin.arrived() },
         propagateMinConstraints = true,
     ) {
         content()
@@ -120,19 +142,19 @@ public fun Hinted(
 }
 
 @Composable
-public fun HintBubble(label: String, shortcut: String?) {
+private fun HintBubble(label: String, shortcut: String?) {
+    val shape = RoundedCornerShape(Radii.md - 1.dp)
     Row(
         Modifier
             .padding(Space.xs)
-            .shadow(6.dp, RoundedCornerShape(Radii.md))
-            .background(theme.card, RoundedCornerShape(Radii.md))
-            .border(1.dp, theme.border, RoundedCornerShape(Radii.md))
+            .shadow(4.dp, shape)
+            .floating(shape)
             .padding(horizontal = Space.sm, vertical = Space.xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.sm),
     ) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = theme.text, maxLines = 1)
-        if (shortcut != null) KeyCap(KeyLabels.format(shortcut))
+        if (shortcut != null) KeyCap(shortcut)
     }
 }
 

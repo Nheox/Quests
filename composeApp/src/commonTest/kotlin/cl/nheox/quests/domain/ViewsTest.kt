@@ -65,6 +65,13 @@ class ViewsTest {
     }
 
     @Test
+    fun `the week holds what is late and what is due in the seven days from today`() {
+        assertEquals(setOf("overdue", "today", "tomorrow", "next"), ids(QuestView.WEEK))
+        val beyond = Views.filter(QuestView.WEEK, listOf(quest("a", today.plusDays(6)), quest("b", today.plusDays(7))), clock)
+        assertEquals(listOf("a"), beyond.map { it.id })
+    }
+
+    @Test
     fun `all and plan show every open quest`() {
         val open = setOf("overdue", "today", "tomorrow", "next", "undated")
         assertEquals(open, ids(QuestView.ALL))
@@ -113,6 +120,7 @@ class ViewsTest {
             QuestView.PLAN,
             QuestView.ALL,
             QuestView.NO_DUE_DATE,
+            QuestView.WEEK,
         )
         open.forEach { view ->
             assertEquals(SortOrder(SortKey.PRIORITY, SortDirection.DESCENDING), Views.defaultSort(view), "$view")

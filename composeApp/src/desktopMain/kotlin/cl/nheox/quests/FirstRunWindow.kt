@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -40,15 +41,28 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.ApplicationScope
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.rememberWindowState
+import cl.nheox.quests.domain.Language
 import cl.nheox.quests.i18n.Strings
+import cl.nheox.quests.i18n.Translations
 import cl.nheox.quests.platform.AppPaths
 import cl.nheox.quests.platform.DataFolder
+import cl.nheox.quests.platform.DesktopServices
 import cl.nheox.quests.platform.FolderStatus
+import cl.nheox.quests.platform.LaunchPlan
+import cl.nheox.quests.platform.MacIntegration
+import cl.nheox.quests.ui.components.ButtonStyle
+import cl.nheox.quests.ui.components.FocusArea
 import cl.nheox.quests.ui.components.QuestButton
+import cl.nheox.quests.ui.components.card
 import cl.nheox.quests.ui.theme.Glyph
 import cl.nheox.quests.ui.theme.QuestIcon
-import cl.nheox.quests.ui.theme.Radii
+import cl.nheox.quests.ui.theme.QuestsTheme
 import cl.nheox.quests.ui.theme.Space
 import cl.nheox.quests.ui.theme.strings
 import cl.nheox.quests.ui.theme.theme
@@ -56,6 +70,66 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.nio.file.Path
+
+/** The first-run window: one question, then the app, in the same process. */
+@Composable
+internal fun ApplicationScope.FirstRunWindow(shell: Shell, icon: Painter?, dark: Boolean, ask: LaunchPlan.Ask, onOpened: (Session) -> Unit) {
+    val text = remember { Translations.of(Language.EN) }
+    // Room for one more message where last time's folder did not open.
+    val height = if (ask.previousUnavailable) 460.dp else 420.dp
+    val frame = rememberWindowState(size = DpSize(560.dp, height), position = WindowPosition(Alignment.Center))
+    Window(onCloseRequest = ::exitApplication, title = text.appName, icon = icon, resizable = false, state = frame) {
+        // Any request to see the app lands here until there is an app to see.
+        // Restored first, since toFront does not bring a minimised window
+        // back. And only to the front, without asking for the focus: that
+        // would take it from the content and leave the keyboard dead.
+        LaunchedEffect(shell.raises, shell.captures) {
+            if (shell.raises + shell.captures > 0) {
+                frame.isMinimized = false
+                window.toFront()
+                MacIntegration.takeKeyboard()
+            }
+        }
+        QuestsTheme(dark = dark, strings = text) {
+            FirstRunContent(
+                // Drawn large, so it is filtered properly rather than nearest-neighbour.
+                mark = remember { BitmapPainter(bundledImage(APP_ICON), filterQuality = FilterQuality.High) },
+                suggested = ask.suggested,
+                previousUnavailable = ask.previousUnavailable,
+                chooseFolder = { start -> DesktopServices.chooseFolder(text.folderChooserTitle, start) },
+                confirm = { folder ->
+                    when (val opened = withContext(Dispatchers.IO) { openChosen(folder) }) {
+                        is Opening.Opened -> {
+                            onOpened(opened.session)
+                            null
+                        }
+
+                        is Opening.Failed -> opened.why
+                    }
+                },
+            )
+        }
+    }
+}
+
+private sealed interface Opening {
+    class Opened(val session: Session) : Opening
+
+    class Failed(val why: FirstRunFailure) : Opening
+}
+
+/**
+ * Creates the chosen folder, proves it writable, replays it, and only then
+ * writes the choice down — so a folder that cannot be opened is never left as
+ * the one the next launch tries.
+ */
+private fun openChosen(folder: Path): Opening {
+    if (!DataFolder.prepare(folder)) return Opening.Failed(FirstRunFailure.CANNOT_CREATE)
+    val session = runCatching { Session.open(folder) }.getOrElse { return Opening.Failed(FirstRunFailure.CANNOT_OPEN) }
+    if (AppPaths.rememberVault(folder)) return Opening.Opened(session)
+    session.close()
+    return Opening.Failed(FirstRunFailure.CANNOT_REMEMBER)
+}
 
 /** Why a folder confirmed on first run did not open. */
 internal enum class FirstRunFailure {
@@ -142,7 +216,7 @@ internal fun FirstRunContent(
         }
     }
 
-    Box(
+    FocusArea(
         Modifier
             .fillMaxSize()
             .background(theme.background)
@@ -182,8 +256,6 @@ internal fun FirstRunContent(
             Spacer(Modifier.height(Space.xl))
 
             if (previousUnavailable) {
-                // Full-strength text rather than the warning colour, which
-                // misses 4.5:1 on the light background (DESIGN §6).
                 Text(
                     text.firstRunPreviousUnavailable,
                     style = MaterialTheme.typography.bodySmall,
@@ -216,7 +288,7 @@ internal fun FirstRunContent(
                     // folder" and "Use this folder" swap without the button
                     // changing size under the pointer.
                     modifier = Modifier.widthIn(min = PRIMARY_MIN_WIDTH),
-                    primary = true,
+                    style = ButtonStyle.PRIMARY,
                     enabled = !busy && status?.usable == true,
                 )
             }
@@ -230,25 +302,24 @@ internal fun FirstRunContent(
 private class Inspected(val folder: Path, val status: FolderStatus)
 
 /**
- * The path and what is in it: a value shift from the window, no border
- * (DESIGN §7). [status] is null while the folder is being read; its line stays
- * laid out, empty, so nothing below it moves.
+ * The path and what is in it. [status] is null while the folder is being read;
+ * its line stays laid out, empty, so nothing below it moves.
  */
 @Composable
 private fun FolderCard(folder: Path, status: FolderStatus?, text: Strings) {
     Row(
         Modifier
             .fillMaxWidth()
-            .background(theme.card, RoundedCornerShape(Radii.lg))
+            .card()
             .padding(Space.md),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.md),
     ) {
         QuestIcon(Glyph.FOLDER, size = 18.dp, tint = theme.textMuted)
         Column(Modifier.weight(1f)) {
-            // Monospace is the point here (DESIGN §1): a path is read
-            // character by character. The middle goes first when it is too
-            // long, because the two ends are what identify a folder.
+            // Monospace is the point here: a path is read character by
+            // character. The middle goes first when it is too long, because
+            // the two ends are what identify a folder.
             Text(
                 AppPaths.display(folder),
                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
@@ -273,9 +344,8 @@ private fun FolderCard(folder: Path, status: FolderStatus?, text: Strings) {
 }
 
 /**
- * A problem, marked by a red glyph rather than red text: the danger colour
- * reads as a mark but misses 4.5:1 as body text on the dark card (DESIGN §6),
- * and colour must not carry the meaning alone anyway.
+ * A problem, marked by a red glyph rather than by red text: colour must not
+ * carry the meaning alone.
  */
 @Composable
 private fun Problem(message: String) {

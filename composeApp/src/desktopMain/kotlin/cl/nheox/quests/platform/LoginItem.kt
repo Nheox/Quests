@@ -1,5 +1,6 @@
 package cl.nheox.quests.platform
 
+import cl.nheox.quests.Os
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -20,18 +21,13 @@ import java.nio.file.Paths
 public object LoginItem {
     private const val LABEL = "io.github.nheox.Quests"
     private val home: Path get() = Paths.get(System.getProperty("user.home"))
-    private val isMac: Boolean get() = System.getProperty("os.name").orEmpty().lowercase().contains("mac")
-
-    /** The installed launcher, as jpackage reports it; null when not installed. */
-    private val launcher: String?
-        get() = System.getProperty("jpackage.app-path")?.takeIf { Files.isExecutable(Paths.get(it)) }
 
     private val inFlatpak: Boolean get() = Files.exists(Paths.get("/.flatpak-info"))
 
-    public val isSupported: Boolean get() = launcher != null && !inFlatpak
+    public val isSupported: Boolean get() = AppPaths.launcher() != null && !inFlatpak
 
     private val entry: Path
-        get() = if (isMac) {
+        get() = if (Os.isMac) {
             home.resolve("Library/LaunchAgents/$LABEL.plist")
         } else {
             val config = System.getenv("XDG_CONFIG_HOME")?.takeIf { it.isNotBlank() }?.let { Paths.get(it) }
@@ -47,9 +43,9 @@ public object LoginItem {
             Files.deleteIfExists(entry)
             return true
         }
-        val path = launcher ?: return false
+        val path = AppPaths.launcher() ?: return false
         Files.createDirectories(entry.parent)
-        Files.writeString(entry, if (isMac) plist(path) else desktopEntry(path))
+        Files.writeString(entry, if (Os.isMac) plist(path) else desktopEntry(path))
         true
     }.getOrDefault(false)
 

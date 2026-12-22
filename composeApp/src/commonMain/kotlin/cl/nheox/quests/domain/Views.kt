@@ -21,6 +21,13 @@ public enum class QuestView {
      * in one list, so a quest due tomorrow is not shown in two places.
      */
     UPCOMING,
+
+    /**
+     * The planner: the coming week a day at a time, late quests on today's
+     * page. Which days it shows is the screen's to say, since it can be paged;
+     * as a filter this is the week it opens on.
+     */
+    WEEK,
 }
 
 /**
@@ -108,6 +115,11 @@ public object Views {
 
             QuestView.UPCOMING -> quests.filter { it.isOpen && it.dueDate != null && it.dueDate.isAfter(today) }
 
+            QuestView.WEEK -> {
+                val end = today.plusDays(Planner.DAYS.toLong())
+                quests.filter { it.isOpen && it.dueDate != null && it.dueDate.isBefore(end) }
+            }
+
             QuestView.REMINDERS -> {
                 val now = clock.now()
                 quests.filter { Reminders.next(it, now, clock.zone()) != null }
@@ -135,9 +147,6 @@ public object Views {
         }
     }
 
-    /** Views that read as a tree rather than a flat list. */
-    public fun isTree(view: QuestView): Boolean = view == QuestView.PLAN
-
     /**
      * The order a view opens in.
      *
@@ -156,6 +165,7 @@ public object Views {
         QuestView.ALL,
         QuestView.NO_DUE_DATE,
         QuestView.UPCOMING,
+        QuestView.WEEK,
         -> SortOrder(SortKey.PRIORITY, SortDirection.DESCENDING)
 
         QuestView.COMPLETED, QuestView.LAST_SEVEN_DAYS -> SortOrder(SortKey.COMPLETED, SortDirection.DESCENDING)

@@ -7,6 +7,7 @@ import cl.nheox.quests.domain.Quest
 import cl.nheox.quests.domain.QuestState
 import cl.nheox.quests.domain.Reminder
 import cl.nheox.quests.projection.QuestsState
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
@@ -109,7 +110,7 @@ public object IcsExport {
         return out.filter { it.isNotEmpty() }
     }
 
-    private fun renderAlarm(reminder: Reminder, quest: Quest, zone: java.time.ZoneId): List<String> = listOf(
+    private fun renderAlarm(reminder: Reminder, quest: Quest, zone: ZoneId): List<String> = listOf(
         "BEGIN:VALARM",
         "ACTION:DISPLAY",
         "DESCRIPTION:${escape(quest.title)}",

@@ -27,7 +27,6 @@ import java.time.temporal.ChronoUnit
 public object Iso {
     public val DATE: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
     public val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
-    public val INSTANT: DateTimeFormatter = DateTimeFormatter.ISO_INSTANT
 }
 
 public object LocalDateSerializer : KSerializer<LocalDate> {

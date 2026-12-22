@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -15,13 +17,15 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cl.nheox.quests.ui.theme.Motion
 import cl.nheox.quests.ui.theme.theme
 
 /**
- * A level ring: the track, and the arc of progress through the current level,
+ * Progress towards the next thing — a level, the end of today — as a ring
  * starting at twelve o'clock.
  *
  * The same ring the app icon is built from, so a skill's level on screen and
@@ -36,36 +40,47 @@ public fun ProgressRing(
     diameter: Dp = 64.dp,
     stroke: Dp = 6.dp,
     color: Color = theme.progression,
-    track: Color = theme.border,
+    track: Color = theme.track,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
     val shown by animateFloatAsState(fraction.coerceIn(0f, 1f), Motion.tween(Motion.MEDIUM))
     Box(modifier.size(diameter), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val width = stroke.toPx()
-            val inset = width / 2f
+            val topLeft = Offset(width / 2f, width / 2f)
             val arcSize = Size(size.width - width, size.height - width)
-            drawArc(
-                color = track,
-                startAngle = 0f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = Offset(inset, inset),
-                size = arcSize,
-                style = Stroke(width),
-            )
+            drawArc(track, startAngle = 0f, sweepAngle = 360f, useCenter = false, topLeft, arcSize, style = Stroke(width))
             if (shown > 0f) {
                 drawArc(
-                    color = color,
+                    color,
                     startAngle = -90f,
                     sweepAngle = 360f * shown,
                     useCenter = false,
-                    topLeft = Offset(inset, inset),
-                    size = arcSize,
+                    topLeft,
+                    arcSize,
                     style = Stroke(width, cap = StrokeCap.Round),
                 )
             }
         }
         content()
+    }
+}
+
+/** A level, in a ring that fills up on the way to the next one: how skills and the profile are drawn everywhere. */
+@Composable
+public fun LevelRing(
+    level: Int,
+    fraction: Float,
+    modifier: Modifier = Modifier,
+    diameter: Dp = 40.dp,
+    color: Color = theme.progression,
+) {
+    ProgressRing(fraction, modifier, diameter, stroke = (diameter.value * 0.085f).coerceAtLeast(2f).dp, color = color) {
+        Text(
+            level.toString(),
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = (diameter.value * 0.36f).sp),
+            color = theme.text,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }

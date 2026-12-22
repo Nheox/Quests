@@ -4,16 +4,26 @@ import cl.nheox.quests.domain.Clock
 import cl.nheox.quests.domain.Difficulty
 import cl.nheox.quests.domain.Fear
 import cl.nheox.quests.domain.LaunchView
-import cl.nheox.quests.domain.ThemeMode
 import cl.nheox.quests.domain.QuestState
 import cl.nheox.quests.domain.RepeatUnit
 import cl.nheox.quests.domain.Repetition
+import cl.nheox.quests.domain.SortDirection
+import cl.nheox.quests.domain.SortKey
+import cl.nheox.quests.domain.SortOrder
+import cl.nheox.quests.domain.Sorting
+import cl.nheox.quests.domain.ThemeMode
 import cl.nheox.quests.events.DeviceIdentity
 import cl.nheox.quests.events.FieldPatch
 import cl.nheox.quests.events.FileEventLog
 import cl.nheox.quests.events.QuestFields
 import cl.nheox.quests.events.SettingsFields
 import cl.nheox.quests.events.Vault
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import kotlin.io.path.createTempDirectory
 import kotlin.random.Random
 import kotlin.test.AfterTest
@@ -23,10 +33,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import java.nio.file.Path
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 
 /**
  * The store, end to end, against a real folder on disk.
@@ -319,7 +325,7 @@ class StoreTest {
         val parent = store.createQuest(QuestDraft(title = "Parent"))
         val child = store.createQuest(QuestDraft(title = "Child", parentId = parent))
 
-        store.reparent(parent, child)
+        store.moveUnder(listOf(parent), child)
         assertNull(state().quests.getValue(parent).parentId, "a cycle would hang the Plan tree")
     }
 
@@ -396,7 +402,7 @@ class StoreTest {
         val id = store.createQuest(QuestDraft(title = "x"))
         val log = vault.logFile(device.id)
         assertFalse(
-            java.nio.file.Files.readString(log).contains(QuestFields.MANUAL_ORDER),
+            Files.readString(log).contains(QuestFields.MANUAL_ORDER),
             "a new quest writes no creation order",
         )
 
@@ -406,15 +412,15 @@ class StoreTest {
         store.clearPin(id)
         assertNull(state().quests.getValue(id).manualOrder)
         assertTrue(
-            java.nio.file.Files.readAllLines(log).last().contains("\"${QuestFields.MANUAL_ORDER}\":null"),
+            Files.readAllLines(log).last().contains("\"${QuestFields.MANUAL_ORDER}\":null"),
             "clearing is an explicit null on the wire",
         )
         assertNull(newStore().state.value.quests.getValue(id).manualOrder, "the clear survives a replay")
 
         // Clearing what is not pinned writes nothing.
-        val before = java.nio.file.Files.size(log)
+        val before = Files.size(log)
         store.clearPin(id)
-        assertEquals(before, java.nio.file.Files.size(log))
+        assertEquals(before, Files.size(log))
     }
 
     @Test
@@ -431,20 +437,20 @@ class StoreTest {
     }
 
     private fun visibleInPriorityOrder(): List<String> =
-        cl.nheox.quests.domain.Sorting.sort(
+        Sorting.sort(
             state().openQuests,
-            cl.nheox.quests.domain.SortOrder(cl.nheox.quests.domain.SortKey.PRIORITY, cl.nheox.quests.domain.SortDirection.DESCENDING),
+            SortOrder(SortKey.PRIORITY, SortDirection.DESCENDING),
             clock = clock,
         ).map { it.id }
 
     @Test
     fun `bulk operations apply to every selected quest`() {
         val ids = (1..5).map { store.createQuest(QuestDraft(title = "q$it")) }
-        store.rescheduleAll(ids, LocalDate.of(2026, 10, 20))
+        store.moveToDay(ids, LocalDate.of(2026, 10, 20))
         assertTrue(ids.all { state().quests.getValue(it).dueDate == LocalDate.of(2026, 10, 20) })
 
         val skill = store.createSkill("Thesis")
-        store.assignSkillsToAll(ids, setOf(skill))
+        store.addSkillToAll(ids, skill)
         assertTrue(ids.all { skill in state().quests.getValue(it).skillIds })
 
         store.setDifficultyForAll(ids, Difficulty.EXTREME)
@@ -460,16 +466,16 @@ class StoreTest {
                 repetition = Repetition(RepeatUnit.DAY, 3),
             ),
         )
-        store.advanceToNextRepetition(id)
+        store.skipToNextRepetition(listOf(id))
         assertEquals(LocalDate.of(2026, 10, 19), state().quests.getValue(id).dueDate)
     }
 
     @Test
     fun `clearing a due date clears its time too`() {
         val id = store.createQuest(
-            QuestDraft(title = "x", dueDate = LocalDate.of(2026, 10, 16), dueTime = java.time.LocalTime.of(15, 0)),
+            QuestDraft(title = "x", dueDate = LocalDate.of(2026, 10, 16), dueTime = LocalTime.of(15, 0)),
         )
-        store.reschedule(id, null)
+        store.moveToDay(listOf(id), null)
         assertNull(state().quests.getValue(id).dueDate)
         assertNull(state().quests.getValue(id).dueTime, "a time with no date would be unreachable")
     }
@@ -480,8 +486,8 @@ class StoreTest {
         store.createSkill("Thesis")
 
         val own = vault.logFile(device.id)
-        assertTrue(java.nio.file.Files.exists(own))
-        val others = java.nio.file.Files.list(root).use { stream ->
+        assertTrue(Files.exists(own))
+        val others = Files.list(root).use { stream ->
             stream.filter { it.fileName.toString().startsWith("events-") && it != own }.count()
         }
         assertEquals(0, others)
@@ -496,21 +502,21 @@ class StoreTest {
     @Test
     fun `an empty patch writes nothing at all`() {
         val id = store.createQuest(QuestDraft(title = "x"))
-        val before = java.nio.file.Files.size(vault.logFile(device.id))
+        val before = Files.size(vault.logFile(device.id))
         store.changeQuest(id, FieldPatch())
-        assertEquals(before, java.nio.file.Files.size(vault.logFile(device.id)))
+        assertEquals(before, Files.size(vault.logFile(device.id)))
     }
 
     @Test
-    fun `the launch view survives a restart, and one this version cannot open means Standing`() {
-        assertEquals(LaunchView.STANDING, state().settings.launchView, "Standing is the default")
+    fun `the launch view survives a restart, and one this version cannot open means the planner`() {
+        assertEquals(LaunchView.PLANNER, state().settings.launchView, "the planner is the default")
 
         store.changeSettings(FieldPatch().setEnum(SettingsFields.LAUNCH_VIEW, LaunchView.PLAN))
         assertEquals(LaunchView.PLAN, newStore().state.value.settings.launchView)
 
-        // A newer release's choice, or a hand edit: not the older PLAN, but Standing.
+        // A newer release's choice, or a hand edit: not the older PLAN, but the default.
         store.changeSettings(FieldPatch().set(SettingsFields.LAUNCH_VIEW, "SHOP"))
-        assertEquals(LaunchView.STANDING, newStore().state.value.settings.launchView)
+        assertEquals(LaunchView.PLANNER, newStore().state.value.settings.launchView)
     }
 
     @Test

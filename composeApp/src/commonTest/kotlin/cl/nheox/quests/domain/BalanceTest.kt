@@ -1,11 +1,12 @@
 package cl.nheox.quests.domain
 
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Table-driven tests for the XP and level maths (§8.4).
+ * Table-driven tests for the XP and level maths (§8.7).
  *
  * These are the numbers a user's whole history is denominated in, so the
  * expected values are written out by hand from the published formula rather
@@ -115,7 +116,7 @@ class BalanceTest {
 
     @Test
     fun `a quest's projected payout carries its bonus into points and never into xp`() {
-        val created = java.time.Instant.parse("2026-10-01T09:00:00Z")
+        val created = Instant.parse("2026-10-01T09:00:00Z")
         val plain = Quest(id = "q", title = "q", difficulty = Difficulty.LOW, createdAt = created, updatedAt = created)
         val bonused = plain.copy(rewardBonus = 5)
         assertEquals(2, plain.projectedPoints())

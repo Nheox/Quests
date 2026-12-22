@@ -92,4 +92,11 @@ public object Balance {
         while (guess > 1 && xpForLevel(guess) > totalXp) guess--
         return guess
     }
+
+    /** How far [totalXp] is from the level it has bought to the next one: 0 to 1. */
+    public fun progressToNextLevel(totalXp: Long): Float {
+        val level = levelForXp(totalXp)
+        val start = xpForLevel(level)
+        return ((totalXp - start).toFloat() / (xpForLevel(level + 1) - start)).coerceIn(0f, 1f)
+    }
 }

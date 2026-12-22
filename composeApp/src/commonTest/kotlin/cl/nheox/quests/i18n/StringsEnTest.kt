@@ -1,8 +1,10 @@
 package cl.nheox.quests.i18n
 
 import cl.nheox.quests.domain.PriorityBreakdown
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.YearMonth
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,29 +14,36 @@ import kotlin.test.assertTrue
 class StringsEnTest {
 
     @Test
-    fun `the priority breakdown reads as plain numbers`() {
-        data class Case(val breakdown: PriorityBreakdown, val expected: String)
+    fun `the priority and where it comes from read as plain numbers`() {
+        data class Case(val breakdown: PriorityBreakdown, val score: String, val parts: String)
 
         val cases = listOf(
             Case(
                 PriorityBreakdown(urgency = 4.0, due = 5.0, fear = 0.4, age = 0.0),
-                "Priority 9.4 — urgency 4 · due 5 · fear 0.4 · age 0",
+                "9.4",
+                "urgency 4 · due 5 · fear 0.4 · age 0",
             ),
             Case(
                 PriorityBreakdown(urgency = 0.0, due = 0.0, fear = 0.0, age = 0.0),
-                "Priority 0 — urgency 0 · due 0 · fear 0 · age 0",
+                "0",
+                "urgency 0 · due 0 · fear 0 · age 0",
             ),
             Case(
                 PriorityBreakdown(urgency = 7.0, due = 10.0, fear = 2.2, age = 0.35),
-                "Priority 19.55 — urgency 7 · due 10 · fear 2.2 · age 0.35",
+                "19.55",
+                "urgency 7 · due 10 · fear 2.2 · age 0.35",
             ),
             Case(
                 PriorityBreakdown(urgency = 2.0, due = 6.4, fear = 1.5, age = 3.0),
-                "Priority 12.9 — urgency 2 · due 6.4 · fear 1.5 · age 3",
+                "12.9",
+                "urgency 2 · due 6.4 · fear 1.5 · age 3",
             ),
         )
 
-        cases.forEach { case -> assertEquals(case.expected, StringsEn.priorityBreakdown(case.breakdown)) }
+        cases.forEach { case ->
+            assertEquals(case.score, StringsEn.priorityScore(case.breakdown))
+            assertEquals(case.parts, StringsEn.priorityParts(case.breakdown))
+        }
     }
 
     @Test
@@ -106,6 +115,56 @@ class StringsEnTest {
         assertEquals("Thursday 22 October", StringsEn.fieldDate(today, today))
         assertEquals("Friday 1 January 2027", StringsEn.fieldDate(LocalDate.of(2027, 1, 1), today))
         assertEquals("October 2026", StringsEn.monthYear(YearMonth.of(2026, 10)))
-        assertEquals("M", StringsEn.weekdayInitial(java.time.DayOfWeek.MONDAY))
+        assertEquals("M", StringsEn.weekdayInitial(DayOfWeek.MONDAY))
+    }
+
+    @Test
+    fun `one of something is not several`() {
+        val texts = with(StringsEn) {
+            listOf(
+                countQuests(0) to "No quests",
+                countQuests(1) to "1 quest",
+                countQuests(1200) to "1\u202F200 quests",
+                daysCount(1) to "1 day",
+                daysCount(12) to "12 days",
+                pointsAmount(1) to "1 point",
+                pays(xp = 15, points = 1) to "Pays 15 XP and 1 point",
+                questsCompleted(1) to "Quest completed",
+                questsCompleted(3) to "3 quests completed",
+                skippedLinesWarning(1) to "1 unreadable log line was skipped",
+                skippedLinesWarning(2) to "2 unreadable log lines were skipped",
+                andMore("Report", 1) to "Report",
+                andMore("Report", 3) to "Report and 2 more",
+            )
+        }
+        texts.forEach { (actual, expected) -> assertEquals(expected, actual) }
+    }
+
+    @Test
+    fun `a day is called what a person would call it`() {
+        val today = LocalDate.of(2026, 10, 22)
+        val texts = with(StringsEn) {
+            listOf(
+                dayName(today, today) to "Today",
+                dayName(today.plusDays(1), today) to "Tomorrow",
+                dayName(today.plusDays(2), today) to "Saturday",
+                dayDate(today) to "22 Oct",
+                dueMeta(today, LocalTime.of(9, 5), today) to "due today 09:05",
+                dayAndTime(today.plusDays(9), LocalTime.of(9, 5), today) to "31 Oct 09:05",
+                daysLate(today.minusDays(1), today) to "1 day late",
+                daysLate(today.minusDays(3), today) to "3 days late",
+                weekRange(today, today.plusDays(6)) to "22 – 28 October",
+                weekRange(today.plusDays(7), today.plusDays(13)) to "29 October – 4 November",
+                weekRangeShort(today.plusDays(7), today.plusDays(13)) to "29 Oct – 4 Nov",
+            )
+        }
+        texts.forEach { (actual, expected) -> assertEquals(expected, actual) }
+    }
+
+    @Test
+    fun `a day's work says when it is only about right`() {
+        assertEquals("1h 30m", StringsEn.dayLoad(90, rough = false))
+        assertEquals("~1h 30m", StringsEn.dayLoad(90, rough = true))
+        assertEquals("3 quests · 45 min", StringsEn.workSummary(3, 45, rough = false))
     }
 }

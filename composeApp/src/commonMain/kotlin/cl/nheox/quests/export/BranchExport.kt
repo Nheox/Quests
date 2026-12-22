@@ -14,7 +14,7 @@ import java.time.format.DateTimeFormatter
  * into a document or send to someone.
  *
  * Finished sub-quests are kept, ticked, because a branch is often exported to
- * show how far it has come. Each level is in the order the Plan shows it: open
+ * show how far it has come. Each level is in the order the tree shows it: open
  * quests by priority, then the finished ones, oldest first.
  */
 public object BranchExport {

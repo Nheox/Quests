@@ -1,17 +1,20 @@
 package cl.nheox.quests.platform
 
+import cl.nheox.quests.Os
 import java.awt.Desktop
 import java.awt.desktop.AppReopenedListener
 import java.awt.desktop.QuitResponse
+import javax.swing.JRootPane
 
 /**
  * Where Quests behaves like a Mac app rather than a Java program running on
- * one: the name in the menu bar, the Dock icon that brings the window back,
- * and the About, Settings and Quit items of the application menu.
+ * one: the name in the menu bar, a window that reaches up to its own top edge,
+ * the Dock icon that brings the window back, and the About, Settings and Quit
+ * items of the application menu.
  *
  * Everything here is asked of `java.awt.Desktop` only when it says it supports
- * it, so on Linux, where none of these actions exist, every call is a no-op
- * and nothing needs an `if (mac)` around it.
+ * it, so on Linux, where none of these exist, every call does nothing and
+ * nothing needs an `if (mac)` around it.
  */
 public object MacIntegration {
     /**
@@ -25,8 +28,13 @@ public object MacIntegration {
         public val quit: () -> Unit,
     )
 
+    /** The height of a Mac window's title bar, in points. */
+    public const val TITLE_BAR: Int = 28
+
     @Volatile
     private var pendingQuit: QuitResponse? = null
+
+    private val desktop: Desktop? by lazy { runCatching { if (Desktop.isDesktopSupported()) Desktop.getDesktop() else null }.getOrNull() }
 
     /**
      * Process-wide properties AWT reads once, when it first starts.
@@ -39,6 +47,8 @@ public object MacIntegration {
     public fun configureProcess() {
         System.setProperty("apple.awt.application.name", APP_NAME)
         System.setProperty("apple.awt.application.appearance", "system")
+        // Swing's menus go to the top of the screen, where a Mac has them.
+        System.setProperty("apple.laf.useScreenMenuBar", "true")
         // Menu-bar icons are template images on macOS: drawn from alpha alone
         // and recoloured by the system — white on a dark bar, black on a light
         // one, dimmed when inactive. Without this, AWT shows the tray mark as
@@ -54,20 +64,17 @@ public object MacIntegration {
      * something can bring it back.
      */
     public fun install(handlers: Handlers): Boolean {
-        val desktop = runCatching { if (Desktop.isDesktopSupported()) Desktop.getDesktop() else null }.getOrNull()
-            ?: return false
-
-        val reopens = desktop.supports(Desktop.Action.APP_EVENT_REOPENED) {
+        val reopens = onDesktop(Desktop.Action.APP_EVENT_REOPENED) {
             addAppEventListener(AppReopenedListener { handlers.reopen() })
         }
-        desktop.supports(Desktop.Action.APP_ABOUT) { setAboutHandler { handlers.about() } }
-        desktop.supports(Desktop.Action.APP_PREFERENCES) { setPreferencesHandler { handlers.settings() } }
+        onDesktop(Desktop.Action.APP_ABOUT) { setAboutHandler { handlers.about() } }
+        onDesktop(Desktop.Action.APP_PREFERENCES) { setPreferencesHandler { handlers.settings() } }
         // Cmd-Q, the Dock's Quit and logging out all arrive here. The answer to
         // macOS is held back until the windows have closed properly — see
         // [finishQuit] — rather than given now: agreeing at once exits the JVM
         // under the UI's feet, and refusing tells a logging-out Mac that
         // Quests cancelled the logout.
-        desktop.supports(Desktop.Action.APP_QUIT_HANDLER) {
+        onDesktop(Desktop.Action.APP_QUIT_HANDLER) {
             setQuitHandler { _, response ->
                 pendingQuit = response
                 handlers.quit()
@@ -88,12 +95,34 @@ public object MacIntegration {
         }
     }
 
-    private inline fun Desktop.supports(action: Desktop.Action, install: Desktop.() -> Unit): Boolean =
-        runCatching {
-            if (!isSupported(action)) return@runCatching false
-            install()
-            true
-        }.getOrDefault(false)
+    /**
+     * Lets the app draw all the way up to the window's top edge, behind the
+     * three buttons, as Mac apps with a sidebar do. The top [TITLE_BAR] points
+     * still belong to the title bar: they move the window, so nothing to click
+     * on may be there.
+     */
+    public fun drawBehindTitleBar(window: JRootPane) {
+        if (!Os.isMac) return
+        window.putClientProperty("apple.awt.fullWindowContent", true)
+        window.putClientProperty("apple.awt.transparentTitleBar", true)
+        window.putClientProperty("apple.awt.windowTitleVisible", false)
+    }
+
+    /**
+     * Makes Quests the app that has the keyboard. Bringing a window to the
+     * front does not do that on a Mac while another app is in use, and a box
+     * to type in that does not hear the typing is worse than none.
+     */
+    public fun takeKeyboard() {
+        onDesktop(Desktop.Action.APP_REQUEST_FOREGROUND) { requestForeground(false) }
+    }
+
+    /** Runs [use] where the system has [action], and says whether it did. */
+    internal fun onDesktop(action: Desktop.Action, use: Desktop.() -> Unit): Boolean = runCatching {
+        val desktop = desktop?.takeIf { it.isSupported(action) } ?: return false
+        desktop.use()
+        true
+    }.getOrDefault(false)
 
     private const val APP_NAME: String = "Quests"
 }

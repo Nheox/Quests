@@ -5,330 +5,214 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import cl.nheox.quests.domain.Balance
+import cl.nheox.quests.domain.FearStat
+import cl.nheox.quests.domain.SkillGrowth
 import cl.nheox.quests.domain.Stats
+import cl.nheox.quests.domain.StatsSummary
+import cl.nheox.quests.domain.WeekBucket
 import cl.nheox.quests.projection.QuestsState
 import cl.nheox.quests.ui.AppState
-import cl.nheox.quests.ui.components.BarChart
-import cl.nheox.quests.ui.components.BarDatum
-import cl.nheox.quests.ui.components.HLine
+import cl.nheox.quests.ui.charts.ChartColumn
+import cl.nheox.quests.ui.charts.ColumnChart
+import cl.nheox.quests.ui.charts.ProgressBar
+import cl.nheox.quests.ui.charts.RateChart
+import cl.nheox.quests.ui.charts.RatePoint
+import cl.nheox.quests.ui.components.EmptyState
+import cl.nheox.quests.ui.components.FigureTile
+import cl.nheox.quests.ui.components.Panel
+import cl.nheox.quests.ui.components.PanelRow
 import cl.nheox.quests.ui.components.Pill
-import cl.nheox.quests.ui.components.RadarAxis
-import cl.nheox.quests.ui.components.RadarChart
-import cl.nheox.quests.ui.components.RadarLegend
-import cl.nheox.quests.ui.components.RateBar
-import cl.nheox.quests.ui.components.RateLine
+import cl.nheox.quests.ui.components.ScreenHeader
+import cl.nheox.quests.ui.components.ScrollingPage
+import cl.nheox.quests.ui.components.Split
 import cl.nheox.quests.ui.theme.Glyph
-import cl.nheox.quests.ui.theme.Palette
-import cl.nheox.quests.ui.theme.QuestIcon
-import cl.nheox.quests.ui.theme.Radii
 import cl.nheox.quests.ui.theme.Space
 import cl.nheox.quests.ui.theme.strings
 import cl.nheox.quests.ui.theme.theme
-import java.time.format.DateTimeFormatter
+
+/** From this width on, the two charts stand side by side. */
+private val SideBySide = 720.dp
 
 /**
- * Insight: the fear log, the trends and the radar.
+ * Insight: the fear log, and how the last weeks have gone.
  *
- * The fear log is the reason this screen exists. Everything else here is a
- * progress chart of the kind any tracker has; "you finish 80% of your low-fear
- * quests and 22% of your high-fear ones" is a sentence no to-do list can say,
- * and it is the one that actually changes behaviour.
+ * The fear log is the reason this page exists. The rest are charts of the
+ * kind any tracker has; "you finish 80% of the quests that do not frighten
+ * you and 22% of those that do" is something no list of things to do can say,
+ * and it is the one that changes what is done.
  */
 @Composable
-public fun InsightScreen(
-    app: AppState,
-    state: QuestsState,
-    modifier: Modifier = Modifier,
-) {
+public fun InsightScreen(app: AppState, state: QuestsState, modifier: Modifier = Modifier) {
     val text = strings
-    val summary = remember(state, app.clock.today()) { Stats.summarise(state, app.clock) }
-
+    val summary = remember(state, app.now) { Stats.summarise(state, app.clock) }
     Column(modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().height(Space.toolbarHeight).padding(horizontal = Space.md),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(text.statsTitle, style = MaterialTheme.typography.headlineSmall, color = theme.text)
-        }
-        HLine()
-
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(Space.md),
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.fillMaxWidth()) {
-                StatTile(text.statsOpen, summary.openCount.toString(), Glyph.LIST, theme.text, Modifier.weight(1f))
-                StatTile(
-                    text.statsOverdue,
-                    summary.overdueCount.toString(),
-                    Glyph.CALENDAR,
-                    if (summary.overdueCount > 0) theme.danger else theme.textMuted,
-                    Modifier.weight(1f),
-                )
-                StatTile(
-                    text.statsThisWeek,
-                    summary.completedLast7Days.toString(),
-                    Glyph.CHECK,
-                    theme.success,
-                    Modifier.weight(1f),
-                )
-                StatTile(
-                    text.xp,
-                    summary.xpLast7Days.toString(),
-                    Glyph.SPARK,
-                    theme.progression,
-                    Modifier.weight(1f),
-                )
-            }
-
-            Spacer(Modifier.height(Space.lg))
-            FearLogCard(summary)
-
-            Spacer(Modifier.height(Space.lg))
-            Card(text.statsXpPerWeek) {
-                BarChart(
-                    data = summary.weeks.mapIndexed { index, week ->
-                        BarDatum(
-                            label = week.weekStart.format(weekLabel),
-                            value = week.xp.toFloat(),
-                            color = theme.progression,
-                            emphasised = index == summary.weeks.lastIndex,
-                        )
-                    },
-                )
-            }
-
-            Spacer(Modifier.height(Space.lg))
-            Card(text.statsCompletionRate) {
-                RateLine(values = summary.weeks.map { it.completionRate })
-                Spacer(Modifier.height(Space.xs))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("0%", style = MaterialTheme.typography.labelSmall, color = theme.textFaint)
-                    Text("100%", style = MaterialTheme.typography.labelSmall, color = theme.textFaint)
+        ScreenHeader(text.navStats, subtitle = text.insightSubtitle)
+        ScrollingPage(width = 1040.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.md)) {
+                Figures(summary)
+                FearLog(summary.fearLog)
+                Split(SideBySide) { place ->
+                    XpPerWeek(summary.weeks, place(1f))
+                    CompletionRate(summary.weeks, place(1f))
                 }
+                Growth(app, summary.skills)
             }
-
-            Spacer(Modifier.height(Space.lg))
-            RadarCard(state, summary)
-
-            Spacer(Modifier.height(Space.lg))
-            SkillGrowthCard(summary)
-
-            Spacer(Modifier.height(Space.xxl))
         }
     }
 }
 
 @Composable
-private fun StatTile(
-    label: String,
-    value: String,
-    glyph: Glyph,
-    colour: androidx.compose.ui.graphics.Color,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier
-            .background(theme.card, RoundedCornerShape(Radii.md))
-            .padding(Space.md),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-            QuestIcon(glyph, size = 12.dp, tint = theme.textFaint)
-            Text(label, style = MaterialTheme.typography.labelMedium, color = theme.textFaint, maxLines = 1)
-        }
-        Spacer(Modifier.height(Space.xs))
-        Text(value, style = MaterialTheme.typography.headlineMedium, color = colour)
-    }
-}
-
-@Composable
-private fun Card(title: String, content: @Composable () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(theme.card, RoundedCornerShape(Radii.md))
-            .padding(Space.md),
-    ) {
-        Text(title, style = MaterialTheme.typography.titleSmall, color = theme.textMuted)
-        Spacer(Modifier.height(Space.md))
-        content()
-    }
-}
-
-@Composable
-private fun FearLogCard(summary: cl.nheox.quests.domain.StatsSummary) {
+private fun Figures(summary: StatsSummary) {
     val text = strings
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(theme.card, RoundedCornerShape(Radii.md))
-            .padding(Space.md),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-            QuestIcon(Glyph.FLAME, size = 15.dp, tint = theme.danger)
-            Text(text.statsFearLog, style = MaterialTheme.typography.titleMedium, color = theme.text)
+    Split(SideBySide) { place ->
+        FigureTile(text.statOpen, summary.openCount.toString(), place(1f))
+        FigureTile(text.statsOverdue, summary.overdueCount.toString(), place(1f))
+        FigureTile(text.completedLast7Days, summary.completedLast7Days.toString(), place(1f))
+        FigureTile(text.xpLast7Days, summary.xpLast7Days.toString(), place(1f))
+    }
+}
+
+/** How many of the quests of each fear were finished, one meter for each, all of one length so they can be compared. */
+@Composable
+private fun FearLog(log: List<FearStat>) {
+    val text = strings
+    Panel(text.statsFearLog, subtitle = text.statsFearLogBody) {
+        if (log.all { it.total == 0 }) {
+            EmptyState(text.statsNotEnoughData, glyph = Glyph.CHART, compact = true)
+            return@Panel
         }
+        log.forEach { FearRow(it) }
+    }
+}
+
+@Composable
+private fun FearRow(stat: FearStat) {
+    val text = strings
+    // Out of every quest ever added at this level, and not only of those that
+    // came to an end. Avoiding something does not show as failing it. It shows
+    // as never getting to it, so a rate over the ended ones would say 100% of a
+    // level whose quests are nearly all still there: exactly the pattern this
+    // is here to bring out.
+    val rate = stat.throughputRate
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 32.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.md),
+    ) {
+        Text(text.fear(stat.fear), style = MaterialTheme.typography.bodyMedium, color = theme.text, maxLines = 1, modifier = Modifier.width(84.dp))
+        ProgressBar(rate ?: 0f, Modifier.weight(1f), color = theme.of(stat.fear), height = 8.dp)
         Text(
-            text.statsFearLogBody,
-            style = MaterialTheme.typography.bodySmall,
-            color = theme.textFaint,
-            modifier = Modifier.padding(top = Space.xxs, bottom = Space.md),
+            rate?.let(text::percent) ?: "—",
+            style = MaterialTheme.typography.labelLarge,
+            color = if (rate == null) theme.textFaint else theme.text,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(40.dp),
         )
-
-        if (summary.fearLog.all { it.total == 0 }) {
-            Text(text.statsNotEnoughData, style = MaterialTheme.typography.bodySmall, color = theme.textFaint)
-            return@Column
-        }
-
-        summary.fearLog.forEach { stat ->
-            val colour = Palette.of(stat.fear)
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = Space.xs),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.sm),
-            ) {
-                Text(
-                    text.fear(stat.fear),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = theme.textMuted,
-                    modifier = Modifier.width(86.dp),
-                    maxLines = 1,
-                )
-                Box(Modifier.weight(1f)) {
-                    RateBar(stat.throughputRate, colour)
-                }
-                // Deliberately the throughput rate — completed out of everything
-                // ever raised at this level — and not the rate over resolved
-                // quests only. Avoidance does not show up as *failing* the
-                // frightening ones; it shows up as never resolving them at all,
-                // so a denominator of resolved quests would report "100%" for a
-                // level whose quests are mostly still sitting there untouched.
-                // That is precisely the pattern this feature exists to surface.
-                Text(
-                    text = stat.throughputRate?.let { text.percent(it) } ?: "—",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (stat.throughputRate == null) theme.textFaint else colour,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.width(44.dp),
-                )
-                // The denominator is shown because a 100% rate over one quest is
-                // not the same claim as a 100% rate over forty.
-                Text(
-                    text = "${stat.completed}/${stat.total}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = theme.textFaint,
-                    modifier = Modifier.width(52.dp),
-                )
-                if (stat.openOverdue > 0) {
-                    Pill("${stat.openOverdue} ${text.statsOverdue.lowercase()}", color = theme.warning)
-                } else if (stat.open > 0) {
-                    Pill("${stat.open} ${text.statsStillAvoiding}", color = theme.textFaint)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RadarCard(state: QuestsState, summary: cl.nheox.quests.domain.StatsSummary) {
-    val text = strings
-    // Normalised against the strongest skill, so the shape answers "where is my
-    // effort going" rather than "how much XP is a lot".
-    val top = summary.skills.take(8)
-    val peak = (top.maxOfOrNull { it.totalXp } ?: 0L).coerceAtLeast(1L)
-    val axes = top.map { skill ->
-        RadarAxis(
-            label = "${skill.name} · ${text.level} ${skill.level}",
-            value = (skill.totalXp.toFloat() / peak.toFloat()),
-            color = Palette.forSkill(skill.skillId),
-        )
-    }
-
-    Card(text.statsRadar) {
-        if (axes.size < 3) {
-            Text(text.statsNotEnoughData, style = MaterialTheme.typography.bodySmall, color = theme.textFaint)
-            return@Card
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(230.dp)) {
-                RadarChart(axes)
-            }
-            Spacer(Modifier.width(Space.lg))
-            RadarLegend(axes, Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(Space.sm))
+        // All of one quest and all of forty are not the same claim.
         Text(
-            "${text.level} ${Balance.levelForXp(state.totalXp)} · ${state.totalXp} ${text.xp}",
+            if (stat.total == 0) "" else text.outOf(stat.completed, stat.total),
             style = MaterialTheme.typography.bodySmall,
-            color = theme.textFaint,
+            color = theme.textMuted,
+            maxLines = 1,
+            modifier = Modifier.width(64.dp),
         )
-    }
-}
-
-@Composable
-private fun SkillGrowthCard(summary: cl.nheox.quests.domain.StatsSummary) {
-    val text = strings
-    Card(text.statsSkillGrowth) {
-        if (summary.skills.isEmpty()) {
-            Text(text.skillsEmpty, style = MaterialTheme.typography.bodySmall, color = theme.textFaint)
-            return@Card
-        }
-        summary.skills.forEach { skill ->
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = Space.xs),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.sm),
-            ) {
-                QuestIcon(Glyph.SPARK, size = 12.dp, tint = Palette.forSkill(skill.skillId))
-                Text(
-                    skill.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = theme.text,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                )
-                Pill("${text.level} ${skill.level}", color = Palette.forSkill(skill.skillId))
-                Text(
-                    "+${skill.xpLast30Days}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = theme.progression,
-                    modifier = Modifier.width(56.dp),
-                )
-                if (skill.currentStreakDays > 0) {
-                    Pill(
-                        "${text.statsStreak} ${text.streakDays(skill.currentStreakDays)}",
-                        color = theme.success,
-                        leading = Glyph.BOLT,
-                    )
-                } else if (skill.longestStreakDays > 1) {
-                    Pill(
-                        "${text.statsLongestStreak} ${text.streakDays(skill.longestStreakDays)}",
-                        color = theme.textFaint,
-                    )
-                }
+        Box(Modifier.width(96.dp)) {
+            when {
+                stat.openOverdue > 0 -> Pill(text.overdueCount(stat.openOverdue), color = theme.danger)
+                stat.open > 0 -> Pill(text.stillOpen(stat.open))
             }
         }
     }
 }
 
-private val weekLabel: DateTimeFormatter = DateTimeFormatter.ofPattern("d/M")
+@Composable
+private fun XpPerWeek(weeks: List<WeekBucket>, modifier: Modifier) {
+    val text = strings
+    val columns = remember(weeks, text) {
+        weeks.mapIndexed { index, week ->
+            ChartColumn(
+                label = text.dayDate(week.weekStart),
+                value = week.xp,
+                note = text.weekNote(week.weekStart, week.xp, week.completed),
+                current = index == weeks.lastIndex,
+            )
+        }
+    }
+    Panel(text.statsXpPerWeek, modifier) { ColumnChart(columns, description = columns.joinToString { it.note }) }
+}
+
+@Composable
+private fun CompletionRate(weeks: List<WeekBucket>, modifier: Modifier) {
+    val text = strings
+    val points = remember(weeks, text) {
+        weeks.map { RatePoint(text.dayDate(it.weekStart), it.completionRate, text.weekRate(it.weekStart, it.completed, it.resolved)) }
+    }
+    Panel(text.statsCompletionRate, modifier) {
+        RateChart(points, description = points.joinToString { it.note }, percent = text::percent)
+    }
+}
+
+/** What the last thirty days have added to each skill, most first. */
+@Composable
+private fun Growth(app: AppState, skills: List<SkillGrowth>) {
+    val text = strings
+    val ranked = remember(skills) { skills.sortedWith(compareByDescending<SkillGrowth> { it.xpLast30Days }.thenBy { it.name.lowercase() }) }
+    Panel(text.statsSkillGrowth, subtitle = text.statsOf30Days) {
+        if (ranked.isEmpty()) {
+            EmptyState(text.skillsEmpty, glyph = Glyph.SPARK, compact = true)
+            return@Panel
+        }
+        val most = ranked.first().xpLast30Days.coerceAtLeast(1)
+        ranked.forEach { GrowthRow(it, most, onClick = { app.showSkill(it.skillId) }) }
+    }
+}
+
+@Composable
+private fun GrowthRow(skill: SkillGrowth, most: Int, onClick: () -> Unit) {
+    val text = strings
+    PanelRow(onClick, height = 34.dp) {
+        Box(Modifier.size(8.dp).background(theme.skill(skill.skillId), CircleShape))
+        Text(
+            skill.name,
+            style = MaterialTheme.typography.bodyMedium,
+            color = theme.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(148.dp),
+        )
+        Text(text.levelShort(skill.level), style = MaterialTheme.typography.bodySmall, color = theme.textMuted, maxLines = 1, modifier = Modifier.width(56.dp))
+        // One colour for all: which skill it is, the name and the dot have said, and the length says how much.
+        ProgressBar(skill.xpLast30Days.toFloat() / most, Modifier.weight(1f), height = 8.dp, track = Color.Transparent)
+        Text(
+            text.xpGained(skill.xpLast30Days),
+            style = MaterialTheme.typography.labelLarge,
+            color = theme.text,
+            maxLines = 1,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(72.dp),
+        )
+        Box(Modifier.width(96.dp).padding(start = Space.xs)) {
+            when {
+                skill.currentStreakDays > 0 -> Pill(text.daysCount(skill.currentStreakDays), color = theme.success, leading = Glyph.BOLT)
+                skill.longestStreakDays > 1 -> Pill(text.bestStreak(skill.longestStreakDays))
+            }
+        }
+    }
+}

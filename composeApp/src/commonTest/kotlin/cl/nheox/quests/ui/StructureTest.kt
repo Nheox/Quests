@@ -12,6 +12,7 @@ import cl.nheox.quests.export.BranchExport
 import cl.nheox.quests.projection.QuestDraft
 import cl.nheox.quests.projection.QuestStore
 import cl.nheox.quests.projection.QuestsState
+import cl.nheox.quests.projection.completeQuest
 import java.nio.file.Path
 import java.time.Instant
 import java.time.LocalDate
@@ -26,7 +27,7 @@ import kotlin.test.assertTrue
 
 /**
  * The hierarchy as the user moves through it: the order the arrow keys walk,
- * Show in Plan, adding a quest from a list, exporting a branch, and clearing
+ * Show in the tree, adding a quest from a list, exporting a branch, and clearing
  * the scratchpad.
  */
 class StructureTest {
@@ -52,7 +53,7 @@ class StructureTest {
     private fun titles() = app.visibleQuests(state()).map { it.title }
 
     @Test
-    fun `in Plan the arrow keys walk the tree as it is shown`() {
+    fun `in the tree the arrow keys walk the rows as they are shown`() {
         val thesis = quest("Thesis", due = today)
         quest("Methods", thesis)
         quest("Grant")
@@ -72,12 +73,12 @@ class StructureTest {
         app.goToView(QuestView.ALL)
         app.sort = SortOrder(SortKey.NAME)
 
-        assertTrue(app.grouped(QuestView.ALL))
+        assertTrue(app.sections(state()).all { it.heading != null })
         assertEquals(listOf("B today", "A later", "C undated"), titles())
     }
 
     @Test
-    fun `show in Plan unfolds the branch above the quest and puts the cursor on it`() {
+    fun `show in the tree unfolds the branch above the quest and puts the cursor on it`() {
         val thesis = quest("Thesis")
         val methods = quest("Methods", thesis)
         val draft = quest("Draft", methods)
@@ -86,7 +87,7 @@ class StructureTest {
         app.setCollapsed(methods, true)
         app.goToView(QuestView.ALL)
 
-        app.showInPlan(draft, state())
+        app.showInTree(draft, state())
 
         assertEquals(Route.Quests(QuestView.PLAN), app.route)
         assertEquals(draft, app.selectedId)
@@ -104,10 +105,10 @@ class StructureTest {
     }
 
     @Test
-    fun `starting a quest where there is no list to show it in opens Today`() {
+    fun `starting a quest where there is no list to show it in opens the planner`() {
         app.go(Route.Skills)
         app.openQuickAdd()
-        assertEquals(Route.Quests(QuestView.TODAY), app.route)
+        assertEquals(Route.Planner, app.route)
         assertTrue(app.quickAddOpen)
     }
 

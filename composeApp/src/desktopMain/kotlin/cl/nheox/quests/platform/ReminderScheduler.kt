@@ -1,7 +1,6 @@
 package cl.nheox.quests.platform
 
 import cl.nheox.quests.domain.Clock
-import cl.nheox.quests.domain.Dates
 import cl.nheox.quests.domain.Quest
 import cl.nheox.quests.domain.Reminder
 import cl.nheox.quests.domain.Reminders
@@ -13,11 +12,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.temporal.ChronoUnit
-
-public data class ReminderAlert(
-    val title: String,
-    val body: String,
-)
 
 /**
  * Fires per-quest reminders while the app is running.
@@ -42,7 +36,7 @@ public class ReminderScheduler(
     private val scope: CoroutineScope,
     private val clock: Clock,
     private val state: () -> QuestsState,
-    private val onAlert: (ReminderAlert) -> Unit,
+    private val onReminder: (Quest) -> Unit,
 ) {
     private var job: Job? = null
 
@@ -80,7 +74,7 @@ public class ReminderScheduler(
                     if (key in fired) continue
                     if (!due.isAfter(now) && ChronoUnit.MINUTES.between(due, now) <= GRACE_MINUTES) {
                         fired += key
-                        onAlert(ReminderAlert(quest.title, reminderBody(quest)))
+                        onReminder(quest)
                     } else if (!due.isAfter(now)) {
                         // Too old to be worth announcing, but still recorded so it
                         // is not announced later either.
@@ -102,12 +96,6 @@ public class ReminderScheduler(
     }
 
     private fun dueAt(quest: Quest, reminder: Reminder): Instant? = Reminders.moment(quest, reminder, clock.zone())
-
-    private fun reminderBody(quest: Quest): String = buildString {
-        quest.dueTime?.let { append(it.toString()).append(" · ") }
-        append(quest.difficulty.name.lowercase().replace('_', ' '))
-        quest.estimatedMinutes?.let { append(" · ").append(Dates.formatMinutes(it)) }
-    }
 
     public companion object {
         private const val TICK_MILLIS = 60_000L

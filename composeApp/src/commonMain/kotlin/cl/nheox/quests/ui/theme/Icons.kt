@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -35,6 +36,7 @@ public enum class Glyph {
     TRASH,
     COPY,
     SEARCH,
+    CHEVRON_LEFT,
     CHEVRON_RIGHT,
     CHEVRON_DOWN,
     CHEVRON_UP,
@@ -71,7 +73,10 @@ public enum class Glyph {
     BOOK,
     ARCHIVE,
     PERSON,
-    UPCOMING,
+    WEEK,
+    PANEL,
+    SIDEBAR,
+    SORT,
 }
 
 @Composable
@@ -118,28 +123,17 @@ public fun DrawScope.drawGlyph(glyph: Glyph, tint: Color) {
         drawLine(tint, point(x1, y1), point(x2, y2), strokeWidth = stroke.width, cap = StrokeCap.Round)
     }
 
-    fun polyline(vararg coords: Float) {
+    fun path(coords: FloatArray, close: Boolean) {
         val path = Path()
         path.moveTo(coords[0] * unit, coords[1] * unit)
-        var index = 2
-        while (index + 1 < coords.size) {
-            path.lineTo(coords[index] * unit, coords[index + 1] * unit)
-            index += 2
-        }
+        for (index in 2 until coords.size - 1 step 2) path.lineTo(coords[index] * unit, coords[index + 1] * unit)
+        if (close) path.close()
         drawPath(path, tint, style = stroke)
     }
 
-    fun closedPath(vararg coords: Float) {
-        val path = Path()
-        path.moveTo(coords[0] * unit, coords[1] * unit)
-        var index = 2
-        while (index + 1 < coords.size) {
-            path.lineTo(coords[index] * unit, coords[index + 1] * unit)
-            index += 2
-        }
-        path.close()
-        drawPath(path, tint, style = stroke)
-    }
+    fun polyline(vararg coords: Float) = path(coords, close = false)
+
+    fun closedPath(vararg coords: Float) = path(coords, close = true)
 
     fun circle(cx: Float, cy: Float, r: Float, filled: Boolean = false) {
         if (filled) {
@@ -154,7 +148,7 @@ public fun DrawScope.drawGlyph(glyph: Glyph, tint: Color) {
             color = tint,
             topLeft = point(x, y),
             size = Size(w * unit, h * unit),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(2f * unit, 2f * unit),
+            cornerRadius = CornerRadius(2f * unit, 2f * unit),
             style = stroke,
         )
     }
@@ -208,6 +202,7 @@ public fun DrawScope.drawGlyph(glyph: Glyph, tint: Color) {
             line(14.5f, 14.5f, 19.5f, 19.5f)
         }
 
+        Glyph.CHEVRON_LEFT -> polyline(15f, 5f, 8f, 12f, 15f, 19f)
         Glyph.CHEVRON_RIGHT -> polyline(9f, 5f, 16f, 12f, 9f, 19f)
         Glyph.CHEVRON_DOWN -> polyline(5f, 9f, 12f, 16f, 19f, 9f)
         Glyph.CHEVRON_UP -> polyline(5f, 15f, 12f, 8f, 19f, 15f)
@@ -291,21 +286,22 @@ public fun DrawScope.drawGlyph(glyph: Glyph, tint: Color) {
             line(12f, 3f, 12f, 8f)
         }
 
+        // Settings: a cog with solid teeth. A ring with loose rays around it is
+        // the sun, which is Today's.
         Glyph.GEAR -> {
-            circle(12f, 12f, 3.2f)
-            for (step in 0 until 8) {
-                val angle = Math.toRadians((step * 45).toDouble())
-                val inner = 5.6f
-                val outer = 8.4f
-                val cx = 12f
-                val cy = 12f
-                line(
-                    cx + (inner * kotlin.math.cos(angle)).toFloat(),
-                    cy + (inner * kotlin.math.sin(angle)).toFloat(),
-                    cx + (outer * kotlin.math.cos(angle)).toFloat(),
-                    cy + (outer * kotlin.math.sin(angle)).toFloat(),
-                )
+            circle(12f, 12f, 3f)
+            val teeth = 8
+            val corners = FloatArray(teeth * 8)
+            for (tooth in 0 until teeth) {
+                val middle = tooth * 2 * Math.PI / teeth
+                // Up one flank of the tooth, across its tip, and down the other.
+                val profile = listOf(-0.27 to 6.6, -0.17 to 9.2, 0.17 to 9.2, 0.27 to 6.6)
+                profile.forEachIndexed { corner, (turn, radius) ->
+                    corners[tooth * 8 + corner * 2] = (12 + radius * kotlin.math.cos(middle + turn)).toFloat()
+                    corners[tooth * 8 + corner * 2 + 1] = (12 + radius * kotlin.math.sin(middle + turn)).toFloat()
+                }
             }
+            closedPath(*corners)
         }
 
         Glyph.HELP -> {
@@ -374,13 +370,30 @@ public fun DrawScope.drawGlyph(glyph: Glyph, tint: Color) {
             arc(4.5f, 13.5f, 15f, 14f, 180f, 180f)
         }
 
-        // Upcoming: a calendar page with days ahead marked.
-        Glyph.UPCOMING -> {
-            box(4f, 5.5f, 16f, 14.5f)
-            line(4f, 10f, 20f, 10f)
-            line(8.5f, 3.5f, 8.5f, 7.5f)
-            line(15.5f, 3.5f, 15.5f, 7.5f)
-            polyline(10f, 13f, 13f, 15f, 10f, 17f)
+        // The planner: days side by side.
+        Glyph.WEEK -> {
+            box(3.5f, 4.5f, 17f, 15f)
+            line(9.2f, 4.5f, 9.2f, 19.5f)
+            line(14.8f, 4.5f, 14.8f, 19.5f)
+        }
+
+        // A column at the right of the window, shown or hidden.
+        Glyph.PANEL -> {
+            box(3.5f, 4.5f, 17f, 15f)
+            line(14.5f, 4.5f, 14.5f, 19.5f)
+        }
+
+        // The same, for the column at its left.
+        Glyph.SIDEBAR -> {
+            box(3.5f, 4.5f, 17f, 15f)
+            line(9.5f, 4.5f, 9.5f, 19.5f)
+        }
+
+        Glyph.SORT -> {
+            line(7.5f, 5f, 7.5f, 19f)
+            polyline(4f, 15.5f, 7.5f, 19f, 11f, 15.5f)
+            line(16.5f, 19f, 16.5f, 5f)
+            polyline(13f, 8.5f, 16.5f, 5f, 20f, 8.5f)
         }
 
         Glyph.COIN -> {
