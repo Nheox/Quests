@@ -1,7 +1,7 @@
 #!/bin/bash
-# Temporary, with try-install.yml: downloads the .dmg in Terminal, installs it
-# the way a person would, and shows every step in the log.
-web=$1
+# Temporary, with preview.yml: runs the line from the release's own text in
+# Terminal on a fresh Mac, installs Quests the way a person would, and shows
+# every step in the log.
 out="$RUNNER_TEMP/pictures"; mkdir -p "$out"
 say() { echo "== $*"; }
 # within <seconds> <command...>
@@ -22,8 +22,8 @@ events() { within 20 osascript -e "tell application \"System Events\" to $1" 2>&
 
 say "$(sw_vers -productName) $(sw_vers -productVersion) $(sw_vers -buildVersion), $(uname -m), $(sysctl -n machdep.cpu.brand_string)"
 say "Gatekeeper: $(spctl --status 2>&1 | tr '\n' ' ')"
-(cd "$web" && exec python3 -m http.server 8123 --bind 127.0.0.1) > /dev/null 2>&1 &
-line='curl -fL -o /tmp/Quests.dmg "http://127.0.0.1:8123/Quests-0.1.0-$(uname -m).dmg" && open /tmp/Quests.dmg'
+line=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body | grep -m1 '^curl ')
+[ -n "$line" ] || { say "no line in the text of the release"; exit 1; }
 say "the line: $line"
 
 say "1. the line, in Terminal"
