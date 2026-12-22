@@ -1,0 +1,51 @@
+# Temporary, taken out again before this branch is merged: makes the disk image
+# and tries it, its installer and the line for Terminal on fresh Macs.
+name: Try
+
+on:
+  push:
+    branches: ['claude/project-thread-vyc4ye']
+    paths: ['.github/workflows/try.yml', '.github/try/**']
+
+permissions:
+  contents: read
+
+jobs:
+  make:
+    name: Make
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew packageDmg --no-daemon
+      - run: |
+          mkdir files
+          cp composeApp/build/compose/binaries/main/dmg/*.dmg files/Quests-0.1.0-arm64.dmg
+          cd files && shasum -a 256 *.dmg > SHA256SUMS && cat SHA256SUMS && ls -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: try-files
+          path: files/
+
+  try:
+    name: Try (${{ matrix.runner }})
+    needs: make
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS 15, 26 and 27.
+        runner: [macos-15, macos-26, xcode-27]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: try-files
+          path: files
+      - run: bash .github/try/try.sh "$PWD/files"
