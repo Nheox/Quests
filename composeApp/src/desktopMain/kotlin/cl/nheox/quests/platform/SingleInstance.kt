@@ -18,7 +18,7 @@ import kotlin.concurrent.thread
  * Makes sure only one Quests runs, and gives a second launch a way to talk to
  * the first.
  *
- * This is what makes global quick capture possible at all (§8.3). Quests does
+ * This is what makes global quick capture possible at all (§8.6). Quests does
  * not grab a global hotkey — on Wayland it cannot — so the desktop environment
  * binds a key to `quests --capture`, which starts a *second* process. That
  * process must hand the request to the running one and exit, rather than

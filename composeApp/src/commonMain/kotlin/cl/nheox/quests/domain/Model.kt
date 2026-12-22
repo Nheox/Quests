@@ -23,7 +23,11 @@ public data class Quest(
     val repetition: Repetition? = null,
     val reminders: List<Reminder> = emptyList(),
     val parentId: String? = null,
-    val manualOrder: Int = 0,
+    /**
+     * A pin within the sibling group, or null — the usual case — for a quest
+     * the automatic order places by score. See [Pin] for how values read.
+     */
+    val manualOrder: Int? = null,
     val state: QuestState = QuestState.OPEN,
     val skillIds: Set<String> = emptySet(),
     val createdAt: IsoInstant,
@@ -33,17 +37,19 @@ public data class Quest(
     /** What completion actually paid out, recorded rather than recomputed. */
     val rewardPoints: Int = 0,
     val xpAwarded: Int = 0,
+    /** Extra reward points set by hand (§5.5); null for the usual case of none. */
+    val rewardBonus: Int? = null,
 ) {
     public val isOpen: Boolean get() = state == QuestState.OPEN
     public val isDone: Boolean get() = state == QuestState.DONE
     public val isFailed: Boolean get() = state == QuestState.FAILED
-    public val hasDue: Boolean get() = dueDate != null
     public val isRepeating: Boolean get() = repetition != null
+    public val pin: Pin get() = Pin.of(manualOrder)
 
     /** What this quest *would* pay if completed now, under the current balance. */
     public fun projectedXp(): Int = Balance.xp(difficulty, fear, estimatedMinutes)
 
-    public fun projectedPoints(): Int = Balance.rewardPoints(difficulty, estimatedMinutes)
+    public fun projectedPoints(): Int = Balance.rewardPoints(difficulty, estimatedMinutes, rewardBonus)
 }
 
 @Serializable
@@ -60,8 +66,7 @@ public data class Skill(
     public val level: Int get() = Balance.levelForXp(totalXp)
     public val xpIntoLevel: Long get() = totalXp - Balance.xpForLevel(level)
     public val xpForNextLevel: Long get() = Balance.xpForLevel(level + 1) - Balance.xpForLevel(level)
-    public val progressToNextLevel: Float
-        get() = if (xpForNextLevel <= 0) 0f else (xpIntoLevel.toFloat() / xpForNextLevel.toFloat()).coerceIn(0f, 1f)
+    public val progressToNextLevel: Float get() = Balance.progressToNextLevel(totalXp)
     public val xpToNextLevel: Long get() = (Balance.xpForLevel(level + 1) - totalXp).coerceAtLeast(0)
 }
 
@@ -134,13 +139,36 @@ public data class Settings(
     val soundsEnabled: Boolean = true,
     /** §10 Q2: failure is recorded, and by default costs nothing. */
     val failureCostsPoints: Boolean = false,
+    /**
+     * The daily digest notification, which the Standing screen replaced
+     * (§7.5): the app now opens on the answer instead of announcing it at a
+     * set hour. Nothing reads this; it stays because older logs carry
+     * `dailyDigestEnabled` settings events, and a field a log may hold is never
+     * removed.
+     */
     val dailyDigestEnabled: Boolean = true,
+    /** When the digest fired. Kept for log compatibility, like [dailyDigestEnabled]. */
     val dailyDigestTime: IsoTime = LocalTime.of(8, 30),
+    /**
+     * The overdue-count notification at launch, also replaced by the Standing
+     * screen's Overdue card. Kept for log compatibility, like [dailyDigestEnabled].
+     */
     val overdueSummaryOnLaunch: Boolean = true,
     val icsExportEnabled: Boolean = true,
     val markdownExportEnabled: Boolean = true,
     val remindersEnabled: Boolean = true,
     val trayEnabled: Boolean = true,
+    /**
+     * Set by the first-run tour, which is gone: first run now asks one
+     * question, where the data lives (§1.2). The projector still reads the
+     * old events into it, but nothing acts on the value. It stays because
+     * older logs carry `onboardingComplete` settings events, and the
+     * compatibility rule is that a field a log may hold is never removed.
+     */
     val onboardingComplete: Boolean = false,
     val startInTray: Boolean = false,
+    /** The screen the app opens on; the planner unless the user chose another. */
+    val launchView: LaunchView = LaunchView.PLANNER,
+    /** Light, dark, or the system's appearance, which is the default. */
+    val theme: ThemeMode = ThemeMode.SYSTEM,
 )

@@ -1,8 +1,9 @@
 # Quests
 
-A local-first, gamified quest tracker for real life, for **macOS and Linux
-desktop**. Rate things by how hard they are, how *frightening* they are, and how
-urgent — then watch what you actually did, instead of what you meant to do.
+A local-first, gamified planner for real life, for **macOS and Linux desktop**.
+Put what you have to do on the days of your week, and rate it by how hard it is,
+how *frightening* it is and how urgent. Then watch what you actually did, instead
+of what you meant to do.
 
 Inspired by the discontinued LifeRPG, built fresh from an independent
 specification ([docs/SPEC.md](docs/SPEC.md)). Nothing in this repository is
@@ -11,6 +12,9 @@ derived from that app's code, assets, strings or balance numbers
 
 ## What makes it different from a to-do list
 
+- **The week is the main screen.** The next seven days stand side by side, with
+  the quests that have no day yet beside them. Drag one to the day you will do
+  it, and see at once whether the day still holds it.
 - **Fear is a first-class rating**, separate from difficulty. A two-minute phone
   call can be terrifying; a four-hour spreadsheet can be trivial but dull.
   Tracking the two separately lets the app reward emotional difficulty, which is
@@ -18,18 +22,24 @@ derived from that app's code, assets, strings or balance numbers
   finish 88% of your low-fear quests and 25% of your high-fear ones.
 - **Failure is an explicit outcome.** A quest can be *failed*, not merely left
   undone. By default that costs nothing; it just keeps the record honest.
+- **Lists order themselves.** Rate a quest once and the app decides what rises:
+  urgency, how soon or how late it is due, fear and age add up to a priority
+  score that every quest shows itemised. Disagree, and `[` or `]` pins a quest
+  to the top or bottom of its list; `\` lets it go again.
 - **You own the files.** Plain JSONL in a folder you choose, readable without
   the app. No account, no server, no telemetry, and no network code at all.
-- **Keyboard first.** Every action has a key, and `Ctrl+K` lists them.
+- **Made for the keyboard.** `Ctrl+K` (`⌘K` on a Mac) finds every command and
+  shows its key.
 
 ## Status
 
 Early but genuinely usable. Milestones M1–M5 of the specification are
 implemented: the event log and projection, quest CRUD with the three ratings,
-complete/fail/reopen, skills and derived levels, all the views and sorts,
-hierarchy, repetition, reminders, the `.ics` calendar feed, quick capture and
-quick-add parsing, the command palette, undo, rewards and inventory, and the
-insight screens including the fear log. See
+complete/fail/reopen, the week planner, skills and derived levels, all the views
+and sorts, hierarchy, repetition, reminders, the `.ics` calendar feed, quick
+capture and quick-add parsing, the command palette, undo, rewards and inventory,
+and the insight screens including the fear log, the shop, and a manual on `F1`
+([docs/MANUAL.md](docs/MANUAL.md)). See
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#what-is-and-is-not-built) for what is
 not built yet.
 
@@ -49,25 +59,44 @@ lives in [`packaging/flatpak`](packaging/flatpak).
 
 ### macOS
 
+Paste this line into Terminal:
+
+```sh
+curl -fsSL https://github.com/Nheox/Quests/releases/download/v0.1.0-preview.2/install.sh | bash
+```
+
+It fetches Quests for your kind of Mac, Apple silicon or Intel, and opens the
+installer:
+
+<img src="docs/installer.png" width="560" alt="The installer: the Q of the icon, and one button that says Install">
+
+The same line updates a Quests you have. Each version on the
+[releases page](https://github.com/Nheox/Quests/releases) has its own.
+
+No security setting is changed, and none has to be. A `.dmg` that you fetch with a
+browser instead is stopped by macOS the first time, because Quests is not signed
+with a paid Apple account yet: [`packaging/macos`](packaging/macos#installing-without-a-signature)
+says what that means.
+
+To build it yourself, on the kind of Mac it is for:
+
 ```sh
 ./gradlew packageDmg
 ```
 
-Signing and notarisation are not yet configured; see
-[`packaging/macos`](packaging/macos).
-
 ### From source
 
 ```sh
-./gradlew :composeApp:run     # run it
-./gradlew :composeApp:desktopTest    # 193 tests
+./gradlew :composeApp:run            # run it
+./gradlew :composeApp:desktopTest    # the tests
 ```
 
 Requires JDK 21.
 
 ## Your data
 
-Everything lives in `~/Quests` (changeable in Settings):
+Everything lives in one folder. The first launch asks where, offering `~/Quests`
+or a folder of your own; Settings can change it later:
 
 ```
 ~/Quests/
@@ -104,7 +133,8 @@ quests --capture
 
 The running instance opens its capture window. This works identically on X11 and
 Wayland, on GNOME, KDE and wlroots compositors. Settings can install the binding
-for you on GNOME. The reasoning is in [docs/HOTKEY.md](docs/HOTKEY.md).
+for you on GNOME, and shows the exact command to use on a Mac. How to set it up,
+and the reasoning, are in [docs/HOTKEY.md](docs/HOTKEY.md).
 
 ## Quick-add syntax
 
@@ -120,7 +150,7 @@ write methods tomorrow 3pm #thesis !! ~2h
 | `!`, `!!` | urgency: high, critical |
 | `d:high` `f:strong` `u:low` | the same three, spelled out |
 | `~2h` `~90m` `~1h30m` `~45` | estimated duration |
-| `today` `tomorrow` `mon`…`sun` | due date (English or Spanish) |
+| `today` `tomorrow` `mon`…`sun` | due date |
 | `next week` `+3d` `+2w` | relative due date |
 | `2026-10-20` `20/10` | absolute due date, day first |
 | `3pm` `15:00` `at 9:30am` | due time |

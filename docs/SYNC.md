@@ -90,7 +90,9 @@ readable by both.
 
 Supported, within reason. Reads are deliberately forgiving: a line that will not
 parse, or whose clock is unreadable, is skipped and reported in Settings rather
-than taken as a reason to abandon the history. One bad line costs one line.
+than taken as a reason to abandon the history. One bad line costs one line, and
+stays in the file: it may be a typo to mend, or an event from a newer version of
+Quests that this one does not know.
 
 Things that will not work: inventing a clock that sorts before an existing
 event's and expecting it to win; deleting a line and expecting the effect to
@@ -119,8 +121,15 @@ so removing it cannot change the outcome.
 The snapshot is written before the log is replaced, so a crash between the two
 loses nothing: load unions both and deduplicates by clock.
 
+Each snapshot is written from everything the device had, the one before it
+included, so only the newest that can be read is loaded. The earlier ones stay as
+the way back, should the newest be damaged or not have synced yet. Compaction
+leaves in the log what is in no snapshot: lines that could not be read, and lines
+another device signed, which a log copied to a new computer can have.
+
 ## Backups
 
 The folder is the backup. Copy it anywhere; it is text. `export/quests.md` is a
 readable snapshot of the current state if you want something to skim without the
-app.
+app. It and `export/quests.ics` are written a second after the last change and
+when the app quits, so a burst of changes costs one write and one sync.

@@ -47,11 +47,17 @@ doing the hard thing.
 ## Reward points
 
 ```
-rewardPoints = round(2 × difficultyM × durationF)
+rewardPoints = round(2 × difficultyM × durationF) + (rewardBonus ?: 0)
 ```
 
 Fear is excluded, so the spendable economy stays legible and does not track the
 XP curve. Earned far more flatly than XP: a quest paying 65 XP pays 9 points.
+
+`rewardBonus` is an optional, hand-set premium for a quest the formula
+undervalues — usually empty. It adds points and never XP: points are openly
+fictional and exist to be spent, while XP is the record of what was actually
+done. A negative bonus (only a hand-edited log can produce one) counts as none,
+because completing a quest never costs anything.
 
 ## Level curve
 
@@ -80,24 +86,70 @@ total itself.
 > or retune the exponent to around 1.62, which is roughly what those three
 > figures imply.
 
+## Priority (automatic ordering)
+
+The default order of every list of open quests. Recomputed on read, never
+stored, so retuning a weight reorders every list without touching a log line.
+Implemented in `domain/Priority.kt`, with every weight and bucket boundary
+pinned in `PriorityTest.kt`.
+
+```
+urgencyW = [0, 1, 2, 4, 7]              // Whenever … Critical
+fearW    = [0, 0.4, 0.9, 1.5, 2.2]      // None … Severe
+dueW:
+  overdue       → 6 + min(daysOverdue, 10) × 0.4
+  due today     → 5
+  due tomorrow  → 3
+  due ≤ 3 days  → 2
+  due ≤ 7 days  → 1
+  later or none → 0
+ageW     = min(daysSinceCreated × 0.05, 3.0)
+
+priority = urgencyW + dueW + fearW + ageW
+```
+
+Days are whole calendar days in the device's time zone. "Overdue" means what it
+means everywhere else in the app: a quest due today at 09:00 is overdue at
+10:00, by zero days, so it scores 6 and outranks one merely due today.
+
+- **Fear pushes a quest up, not down.** Surfacing the avoided thing is the
+  point; the suggester is where fear meets energy.
+- **Age is a slow ramp with a ceiling.** Something untouched for months drifts
+  upward, but 3.0 can never outrank a genuine emergency.
+- **Difficulty is absent.** It only breaks ties: among equal scores the shorter
+  estimate comes first (no estimate counts as the 30-minute reference), then
+  the title ignoring case, then the id, so the order is total and two devices
+  always agree on it.
+
+**Pins** override the score within a sibling group. `manualOrder` is null for
+almost every quest. "Pin to top" sets it to `min(0, lowest sibling pin) − 1`,
+"pin to bottom" to `max(0, highest sibling pin) + 1`, and "clear pin" back to
+null, so the automatic block sits at 0 between the two: top pins ascending,
+then everything else by score, then bottom pins ascending. Reversing the sort
+direction mirrors the whole list, pins included. Before 0.5 every quest carried
+a creation-order value at creation; that value is ignored, because it never
+meant "pinned". Old explicit moves still read sensibly: values at or below 0 are
+top pins, values above 0 bottom pins.
+
 ## Energy
 
+- **Auto** (the default): `20 + 80 × (1 − t)^1.25`, where `t` is the fraction
+  of the day elapsed between the wake-up time and bedtime — 100 at wake-up, 20 at
+  bedtime, on a gentle curve that falls faster late in the day than early.
+  Between bedtime and wake-up it sits at 5. (Stored as `SLEEP_SCHEDULE`, its
+  name in older logs.)
 - **Manual**: the user sets 0–100.
-- **Sleep schedule**: `20 + 80 × (1 − t)^1.25`, where `t` is the fraction of the
-  waking window elapsed — 100 at wake time, 20 at sleep time, on a gentle curve
-  that falls faster late in the day than early. During sleeping hours it sits at
-  5.
 
-A waking window that crosses midnight is handled, because plenty of people have
-one, and the suggester would otherwise be useless for exactly the people most
-likely to need it.
+A day that crosses midnight — a bedtime after 00:00, or a night shift — is
+handled, because plenty of people have one, and the suggester would otherwise
+be useless for exactly the people most likely to need it.
 
 Energy feeds the energy bar and the suggester, and nothing else.
 
 ## Failure
 
 Failing a quest is recorded and, by default, costs nothing
-([SPEC.md §10 Q2](SPEC.md#10-open-questions)). There is a setting —
+([SPEC.md §5.5](SPEC.md#55-reward-points)). There is a setting —
 *Failing a quest costs its reward points* — for anyone who wants stakes. The
 default is off because the point of an explicit failure outcome is an honest
 record, and a punishment attached to honesty buys dishonesty.
@@ -127,5 +179,5 @@ adjusting after real use:
 - The duration clamp at 4.0 means a full day of work pays the same as eight
   hours. Possibly correct — a quest that takes longer than a day probably wants
   breaking up — but it is an assumption.
-- The point economy has no sink other than rewards the user invents. Escalating
-  cost is the only brake.
+- The point economy has two sinks: rewards the user invents, with escalating cost
+  as the brake, and the shop, whose prices are guesses too.

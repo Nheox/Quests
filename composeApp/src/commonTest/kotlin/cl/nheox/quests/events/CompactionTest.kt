@@ -7,12 +7,15 @@ import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardOpenOption
 import java.time.Instant
 
 /**
- * Compaction (§6.5).
+ * Compaction (§6.6).
  *
  * The governing requirement is stated as a test rather than as a comment:
  * compacting must not change what replay produces. Everything else about
@@ -73,6 +76,21 @@ class CompactionTest {
         assertEquals(1, result.droppedFields)
         val trimmed = result.kept[1] as Event.QuestChanged
         assertEquals(setOf(QuestFields.NOTES), trimmed.fields.keys)
+    }
+
+    @Test
+    fun `a cleared pin stays cleared through compaction`() {
+        // The clear is an explicit null and the last word on the field, so it
+        // is what survives; dropping it as "empty" would bring the pin back.
+        val events = listOf(
+            created("q1", 1),
+            changed("q1", 2, FieldPatch().setIntOrNull(QuestFields.MANUAL_ORDER, -1)),
+            changed("q1", 3, FieldPatch().setIntOrNull(QuestFields.MANUAL_ORDER, null)),
+        )
+        val result = Compaction.compact(events)
+        assertEquals(1, result.droppedEvents)
+        assertNull(Projector.replay(result.kept).quests.getValue("q1").manualOrder)
+        assertEquals(Projector.replay(events).quests, Projector.replay(result.kept).quests)
     }
 
     @Test
@@ -152,9 +170,8 @@ class CompactionTest {
         val result = Compaction.run(vault, device, log)
         assertTrue(result != null && result.changedAnything)
 
-        val snapshots = Snapshots.list(vault)
-        assertEquals(1, snapshots.size)
-        assertTrue(java.nio.file.Files.readString(log.ownLogFile()).isBlank(), "the log should be truncated")
+        assertEquals(listOf("macbook-00001.json"), Files.list(vault.snapshotsDir).use { files -> files.toList().map { it.fileName.toString() } })
+        assertTrue(Files.readString(log.ownLogFile()).isBlank(), "the log should be truncated")
 
         // And the state is unchanged from the user's point of view.
         val reloaded = FileEventLog(vault, device).load()
@@ -162,6 +179,70 @@ class CompactionTest {
             Projector.replay(events).quests,
             Projector.replay(reloaded.events).quests,
         )
+    }
+
+    @Test
+    fun `compacting again right away finds nothing to do`() {
+        log.append(busyHistory().filter { it.device == device.id })
+        Compaction.run(vault, device, log)
+
+        assertEquals(false, Compaction.run(vault, device, log)?.changedAnything)
+        assertEquals(1, Snapshots.list(vault).size)
+    }
+
+    @Test
+    fun `only the newest snapshot is loaded, and the one before it if that is damaged`() {
+        Snapshots.write(vault, Snapshot(device = "ubuntu", upToHlc = clock(1, "ubuntu"), events = listOf(created("old", 1, "ubuntu"))))
+        val newest = Snapshots.write(
+            vault,
+            Snapshot(
+                device = "ubuntu",
+                upToHlc = clock(2, "ubuntu"),
+                events = listOf(created("old", 1, "ubuntu"), created("new", 2, "ubuntu")),
+            ),
+        )
+        assertEquals(listOf("ubuntu-00002.json"), log.load().filesRead)
+        assertEquals(setOf("old", "new"), Projector.replay(log.load().events).quests.keys)
+
+        Files.writeString(newest, "{ half of a snap")
+        assertEquals(listOf("ubuntu-00001.json"), log.load().filesRead)
+        assertEquals(setOf("old"), Projector.replay(log.load().events).quests.keys)
+    }
+
+    @Test
+    fun `nothing is compacted while the newest snapshot cannot be read`() {
+        log.append(busyHistory().filter { it.device == device.id })
+        val before = Files.readString(log.ownLogFile())
+        val damaged = Snapshots.write(vault, Snapshot(device = device.id, upToHlc = clock(1), events = emptyList()))
+        Files.writeString(damaged, "{ half of a snap")
+
+        assertNull(Compaction.run(vault, device, log))
+        assertEquals(before, Files.readString(log.ownLogFile()))
+        assertEquals(listOf(damaged), Snapshots.list(vault))
+    }
+
+    @Test
+    fun `a line that cannot be read is still in the log after compacting`() {
+        log.append(busyHistory().filter { it.device == device.id })
+        val broken = """{"type":"QuestCreated","title":"half a li"""
+        Files.writeString(log.ownLogFile(), "$broken\n", StandardOpenOption.APPEND)
+
+        Compaction.run(vault, device, log)
+
+        assertEquals("$broken\n", Files.readString(log.ownLogFile()))
+        assertEquals(1, log.load().skipped.size)
+    }
+
+    @Test
+    fun `lines another device signed are still in the log after compacting`() {
+        // What a log copied from an old computer and renamed looks like.
+        log.append(listOf(created("theirs", 1, "old-mac")) + busyHistory().filter { it.device == device.id })
+        val before = Projector.replay(log.load().events).quests
+
+        Compaction.run(vault, device, log)
+
+        assertEquals(before, Projector.replay(log.load().events).quests)
+        assertEquals(1, Files.readAllLines(log.ownLogFile()).size)
     }
 
     @Test
@@ -186,6 +267,23 @@ class CompactionTest {
         assertEquals(2, Snapshots.nextIndex(vault, "macbook"))
         // Another device's snapshots do not affect this device's numbering.
         assertEquals(1, Snapshots.nextIndex(vault, "ubuntu"))
+    }
+
+    @Test
+    fun `a device's own snapshots are told apart from a longer name that starts the same`() {
+        Snapshots.write(vault, Snapshot(device = "macbook", upToHlc = clock(1), events = emptyList()))
+        Snapshots.write(vault, Snapshot(device = "macbook", upToHlc = clock(2), events = emptyList()))
+        Snapshots.write(vault, Snapshot(device = "macbook-air", upToHlc = clock(3), events = emptyList()))
+
+        data class Case(val device: String, val expected: List<String>)
+        listOf(
+            Case("macbook", listOf("macbook-00001.json", "macbook-00002.json")),
+            Case("macbook-air", listOf("macbook-air-00001.json")),
+            Case("mac", emptyList()),
+            Case("ubuntu", emptyList()),
+        ).forEach { case ->
+            assertEquals(case.expected, Snapshots.listOwn(vault, case.device).map { it.fileName.toString() }, case.device)
+        }
     }
 
     private fun busyHistory(): List<Event> = listOf(

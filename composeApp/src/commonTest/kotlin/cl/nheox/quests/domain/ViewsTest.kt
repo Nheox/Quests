@@ -65,6 +65,13 @@ class ViewsTest {
     }
 
     @Test
+    fun `the week holds what is late and what is due in the seven days from today`() {
+        assertEquals(setOf("overdue", "today", "tomorrow", "next"), ids(QuestView.WEEK))
+        val beyond = Views.filter(QuestView.WEEK, listOf(quest("a", today.plusDays(6)), quest("b", today.plusDays(7))), clock)
+        assertEquals(listOf("a"), beyond.map { it.id })
+    }
+
+    @Test
     fun `all and plan show every open quest`() {
         val open = setOf("overdue", "today", "tomorrow", "next", "undated")
         assertEquals(open, ids(QuestView.ALL))
@@ -103,7 +110,23 @@ class ViewsTest {
             // Exhaustive, so adding a view cannot leave it with no ordering.
             Views.defaultSort(view)
         }
-        assertEquals(SortKey.URGENCY, Views.defaultSort(QuestView.TODAY).key)
-        assertEquals(SortKey.DUE_DATE, Views.defaultSort(QuestView.NEXT).key)
+        // Every open list orders itself (§5.6), highest first; history views
+        // keep their date order.
+        val open = listOf(
+            QuestView.TODAY,
+            QuestView.TOMORROW,
+            QuestView.OVERDUE,
+            QuestView.NEXT,
+            QuestView.PLAN,
+            QuestView.ALL,
+            QuestView.NO_DUE_DATE,
+            QuestView.WEEK,
+        )
+        open.forEach { view ->
+            assertEquals(SortOrder(SortKey.PRIORITY, SortDirection.DESCENDING), Views.defaultSort(view), "$view")
+        }
+        assertEquals(SortOrder(SortKey.COMPLETED, SortDirection.DESCENDING), Views.defaultSort(QuestView.COMPLETED))
+        assertEquals(SortOrder(SortKey.COMPLETED, SortDirection.DESCENDING), Views.defaultSort(QuestView.LAST_SEVEN_DAYS))
+        assertEquals(SortOrder(SortKey.UPDATED, SortDirection.DESCENDING), Views.defaultSort(QuestView.FAILED))
     }
 }

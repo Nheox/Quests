@@ -10,9 +10,11 @@
 // script `java.*` collides with Gradle's own `java` extension accessor.
 import org.gradle.process.ExecOperations
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Duration
 import javax.inject.Inject
 
 plugins {
@@ -23,6 +25,7 @@ plugins {
 }
 
 val questsVersion: String = (findProperty("quests.version") as String?) ?: "0.1.0"
+val onMac: Boolean = System.getProperty("os.name").startsWith("Mac")
 
 /**
  * The version macOS will accept.
@@ -106,14 +109,22 @@ kotlin.sourceSets.named("commonMain") {
     kotlin.srcDir(generateBuildInfo)
 }
 
+// The manual ships inside the app from the same Markdown that lives in docs/,
+// so the copy a user reads on F1 and the copy on GitHub can never drift apart.
+// The licence is what the installer shows.
+tasks.matching { it.name == "desktopProcessResources" }.configureEach {
+    (this as org.gradle.language.jvm.tasks.ProcessResources).from(rootProject.file("docs/MANUAL.md"), rootProject.file("LICENSE"))
+}
+
 compose.desktop {
     application {
         mainClass = "cl.nheox.quests.MainKt"
 
         // A jpackage launcher inherits the platform encoding, which on a machine
-        // with a C locale is ASCII — enough to turn every accented character in
-        // the Spanish strings, and every em dash in `--help`, into a question
-        // mark. Pinning UTF-8 is cheaper than discovering that from a bug report.
+        // with a C locale is ASCII — enough to turn every em dash in the UI and
+        // in `--help`, and every accented character in a quest title, into a
+        // question mark. Pinning UTF-8 is cheaper than discovering that from a
+        // bug report.
         jvmArgs += listOf(
             "-Dfile.encoding=UTF-8",
             "-Dsun.stdout.encoding=UTF-8",
@@ -125,10 +136,13 @@ compose.desktop {
 
             packageName = "quests"
             packageVersion = questsVersion
-            description = "A local-first gamified quest tracker for real life."
+            description = "A local-first gamified planner for real life."
             copyright = "Copyright (C) 2026 Quests contributors. Licensed under the GNU GPLv3."
             vendor = "Quests"
-            licenseFile.set(rootProject.file("LICENSE"))
+            // A Mac would ask to agree to it before opening the disk image. The
+            // GPL asks that of nobody who only uses a program, and there the
+            // installer has it to read.
+            if (!onMac) licenseFile.set(rootProject.file("LICENSE"))
 
             // Compose Desktop needs AWT/Swing (java.desktop); the rest cover
             // user preferences, the reminder scheduler and Unix-domain sockets.
@@ -151,7 +165,7 @@ compose.desktop {
                 // No custom installationPath on purpose. jpackage only creates the
                 // /usr/bin/<app> symlink for its own default layout, and without
                 // that symlink `quests --capture` is not on PATH — which would
-                // break the entire global quick-capture mechanism (§8.3), since a
+                // break the entire global quick-capture mechanism (§8.6), since a
                 // desktop keybinding runs exactly that command.
             }
 
@@ -198,7 +212,7 @@ compose.desktop {
  *  1. **`/usr/bin/quests`.** jpackage installs under `/opt/quests` and never
  *     puts the launcher on `PATH`. Without that symlink `quests --capture` does
  *     not resolve — and since a desktop keybinding runs exactly that command,
- *     global quick capture (§8.3) would be broken for anyone installing from the
+ *     global quick capture (§8.6) would be broken for anyone installing from the
  *     package.
  *  2. **A desktop entry in the standard location.** jpackage leaves its
  *     generated `.desktop` inside `/opt`. Debian convention is to ship the file
@@ -308,6 +322,10 @@ val finalizeDebPackage by tasks.registering(FinalizeDebPackage::class) {
         project.fileTree("src/desktopMain/resources/icons") {
             include("quests-*.png")
             include("quests.png")
+            // The tray marks share the prefix but are not app icons: addIcons
+            // would read no size from their names and install one over the
+            // 512x512 icon.
+            exclude("quests-tray-*.png")
         },
     )
     commandName.set("quests")
@@ -316,6 +334,56 @@ val finalizeDebPackage by tasks.registering(FinalizeDebPackage::class) {
 
 tasks.matching { it.name == "packageDeb" }.configureEach {
     finalizedBy(finalizeDebPackage)
+}
+
+/** What [ExecOperations] needs to reach a task that has no class of its own. */
+interface Commands {
+    @get:Inject
+    val exec: ExecOperations
+}
+
+if (onMac) {
+    // What the plugin leaves undone in the app: packaging/macos/README.md. Part
+    // of building the app, so that whatever is made from it has it too: the
+    // .dmg, and `runDistributable`.
+    tasks.withType<AbstractJPackageTask>().matching { it.targetFormat == TargetFormat.AppImage }.configureEach {
+        val script = rootProject.file("packaging/macos/finish-app.sh")
+        val app = destinationDir.dir(packageName.map { "$it.app" })
+        val commands = objects.newInstance<Commands>()
+        inputs.file(script)
+        timeout.set(Duration.ofMinutes(10))
+        doLast {
+            commands.exec.exec { commandLine(script.path, app.get().asFile.path) }
+        }
+    }
+
+    // jpackage takes the look of a disk image from a folder, and the plugin gives
+    // it one of its own that nothing can be put in. So here it is called without
+    // the plugin, for what the plugin's own task would make.
+    tasks.withType<AbstractJPackageTask>().matching { it.targetFormat == TargetFormat.Dmg }.configureEach {
+        val look = rootProject.file("packaging/macos/dmg")
+        val icon = project.file("src/desktopMain/resources/icons/quests.icns")
+        val commands = objects.newInstance<Commands>()
+        inputs.dir(look)
+        inputs.file(icon)
+        actions = emptyList()
+        doLast {
+            val made = destinationDir.get().asFile
+            made.deleteRecursively()
+            commands.exec.exec {
+                commandLine(
+                    "${javaHome.get()}/bin/jpackage",
+                    "--type", "dmg",
+                    "--name", packageName.get(),
+                    "--app-version", packageVersion.get(),
+                    "--app-image", appImage.get().dir("${packageName.get()}.app").asFile.path,
+                    "--icon", icon.path,
+                    "--resource-dir", look.path,
+                    "--dest", made.path,
+                )
+            }
+        }
+    }
 }
 
 tasks.withType<Test>().configureEach {

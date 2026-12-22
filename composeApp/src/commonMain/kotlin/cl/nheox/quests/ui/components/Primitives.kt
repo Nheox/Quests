@@ -1,42 +1,48 @@
 package cl.nheox.quests.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.MultiContentMeasurePolicy
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.offset
+import cl.nheox.quests.ui.LocalWindowChrome
 import cl.nheox.quests.ui.theme.Glyph
 import cl.nheox.quests.ui.theme.QuestIcon
 import cl.nheox.quests.ui.theme.Radii
 import cl.nheox.quests.ui.theme.Space
 import cl.nheox.quests.ui.theme.theme
 
-/**
+/*
  * The small, shared pieces every screen is built from.
  *
  * Deliberately not Material's buttons and cards. Material's defaults carry
@@ -44,55 +50,157 @@ import cl.nheox.quests.ui.theme.theme
  * call site is how an app ends up looking like a Material app with a different
  * accent colour — which is precisely the outcome §7.6 is trying to avoid.
  */
+
+/**
+ * The bar at the top of every screen: what it is, a quieter word about it,
+ * and what can be done there, at the right.
+ *
+ * It is also the window's title bar where the platform lets the app draw its
+ * own ([LocalWindowChrome]), so it is the one place that knows about it.
+ */
+@Composable
+public fun ScreenHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    /** What to say instead where that does not fit, longest first. */
+    shorter: List<String> = emptyList(),
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    Layout(
+        contents = listOf(
+            { Text(title, style = MaterialTheme.typography.headlineSmall, color = theme.text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            { LongestThatFits(listOf(subtitle.orEmpty()) + shorter) },
+            { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm), content = actions) },
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = LocalWindowChrome.current.titleBar)
+            .height(Space.toolbarHeight)
+            .padding(start = Space.xl + LocalWindowChrome.current.leading, end = Space.lg),
+        measurePolicy = HeaderRow,
+    )
+}
+
+/** A title no wider than this is never cut short. */
+private val ShortTitle = 96.dp
+
+/** What a longer one keeps of its start. */
+private val TitleStart = 64.dp
+
+/** With less room than this, the start of a subtitle says nothing. */
+private val SubtitleRoom = 48.dp
+
+/**
+ * Title, subtitle, buttons. In a narrow window the subtitle gives way first,
+ * then the words of the last button, then the end of the title.
+ */
+private val HeaderRow = MultiContentMeasurePolicy { (title, subtitle, actions), room ->
+    val gap = Space.sm.roundToPx()
+    fun upTo(width: Int) = Constraints(maxWidth = width.coerceAtLeast(0), maxHeight = room.maxHeight)
+    val wanted = title.single().maxIntrinsicWidth(room.maxHeight)
+    val kept = if (wanted <= ShortTitle.roundToPx()) wanted else TitleStart.roundToPx()
+    val buttons = actions.single().measure(upTo(room.maxWidth - kept - gap))
+    val name = title.single().measure(upTo(room.maxWidth - buttons.width - gap))
+    val from = name.width + gap + Space.xs.roundToPx()
+    val left = room.maxWidth - buttons.width - gap - from
+    val more = subtitle.single().measure(upTo(left))
+    layout(room.maxWidth, room.maxHeight) {
+        fun Placeable.centredAt(x: Int) = place(x, Alignment.CenterVertically.align(height, room.maxHeight))
+        name.centredAt(0)
+        if (left >= SubtitleRoom.roundToPx()) more.centredAt(from)
+        buttons.centredAt(room.maxWidth - buttons.width)
+    }
+}
+
+/** One line of text: the first of [options] there is room for, or as much of the last as there is. */
+@Composable
+private fun LongestThatFits(options: List<String>, modifier: Modifier = Modifier) {
+    Layout(
+        content = {
+            options.forEach { option ->
+                Text(option, style = MaterialTheme.typography.bodyMedium, color = theme.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        },
+        modifier = modifier,
+    ) { texts, room ->
+        val chosen = texts.firstOrNull { it.maxIntrinsicWidth(room.maxHeight) <= room.maxWidth } ?: texts.last()
+        val text = chosen.measure(room.copy(minWidth = 0, minHeight = 0))
+        layout(room.maxWidth, text.height) { text.place(0, 0) }
+    }
+}
+
+/** What a group of rows is, over the group: a name, how many, and what can be done to all of them. */
+@Composable
+public fun SectionHeading(
+    title: String,
+    modifier: Modifier = Modifier,
+    count: Int? = null,
+    color: Color = theme.text,
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 28.dp).padding(horizontal = Space.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.sm),
+    ) {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = color, maxLines = 1)
+        if (count != null) Text(count.toString(), style = MaterialTheme.typography.labelMedium, color = theme.textFaint)
+        Spacer(Modifier.weight(1f))
+        trailing()
+    }
+}
+
+/**
+ * Wider than its place by [by] on each side: rows light up under the pointer
+ * with some room around their text, and this keeps that text in line with the
+ * text above and below them.
+ */
+public fun Modifier.outdent(by: Dp): Modifier = layout { content, room ->
+    val extra = by.roundToPx()
+    val placeable = content.measure(room.offset(horizontal = 2 * extra))
+    layout(placeable.width - 2 * extra, placeable.height) { placeable.place(-extra, 0) }
+}
+
+/**
+ * The surface everything on a page lies on: a step up in value from the page.
+ * On paper that step is white on near-white, which a screen in sunlight loses,
+ * so there it gets a hairline as well.
+ */
+@Composable
+public fun Modifier.card(shape: Shape = RoundedCornerShape(Radii.lg)): Modifier {
+    val filled = clip(shape).background(theme.card)
+    return if (theme.isDark) filled else filled.border(1.dp, theme.border, shape)
+}
+
+/** The surface of anything that floats over a page: a menu, a dialog, a hint. */
+@Composable
+public fun Modifier.floating(shape: Shape = RoundedCornerShape(Radii.lg)): Modifier =
+    clip(shape).background(theme.floating).border(1.dp, if (theme.isDark) theme.borderStrong.copy(alpha = 0.6f) else theme.border, shape)
+
+/** Rows that belong together, on one card. */
+@Composable
+public fun CardColumn(modifier: Modifier = Modifier, padding: Dp = 0.dp, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth().card().padding(padding), content = content)
+}
+
+/** A short fact set off from the text around it: a tag, a count, a state. */
 @Composable
 public fun Pill(
     text: String,
     modifier: Modifier = Modifier,
     color: Color = theme.textMuted,
-    background: Color = color.copy(alpha = 0.14f),
     leading: Glyph? = null,
-    bold: Boolean = false,
 ) {
     Row(
-        modifier = modifier
-            .background(background, RoundedCornerShape(Radii.sm))
-            .padding(horizontal = Space.sm, vertical = Space.xxs),
+        modifier
+            .background(color.copy(alpha = 0.13f), RoundedCornerShape(Radii.sm + 1.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
         if (leading != null) QuestIcon(leading, size = 11.dp, tint = color)
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            color = color,
-            fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Medium,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-public fun SectionHeader(
-    text: String,
-    modifier: Modifier = Modifier,
-    trailing: @Composable (() -> Unit)? = null,
-) {
-    Row(
-        modifier = modifier.fillMaxWidth().padding(top = Space.lg, bottom = Space.sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = text.uppercase(),
-            style = MaterialTheme.typography.labelMedium,
-            color = theme.textFaint,
-            letterSpacing = 0.8.sp,
-        )
-        Spacer(Modifier.width(Space.sm))
-        Box(Modifier.weight(1f).height(1.dp).background(theme.border))
-        if (trailing != null) {
-            Spacer(Modifier.width(Space.sm))
-            trailing()
-        }
+        Text(text, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -103,124 +211,57 @@ public fun HLine(modifier: Modifier = Modifier) {
 
 @Composable
 public fun VLine(modifier: Modifier = Modifier) {
-    Box(modifier.width(1.dp).background(theme.border))
+    Box(modifier.fillMaxHeight().width(1.dp).background(theme.border))
 }
 
 /**
- * A button that is a button: one rectangle, one label, a hover state and a
- * visible focus ring. The focus ring is not decoration — it is the whole of
- * "keyboard first" (§3.4) made visible, and an app whose focus is invisible is
- * keyboard-navigable only in theory.
+ * A place with nothing in it, saying why, and how to put something there.
+ * [compact] is for a card or a column; without it, for a whole page.
  */
-@Composable
-public fun QuestButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    glyph: Glyph? = null,
-    primary: Boolean = false,
-    danger: Boolean = false,
-    enabled: Boolean = true,
-    compact: Boolean = false,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    val accent = when {
-        danger -> theme.danger
-        primary -> theme.accent
-        else -> theme.text
-    }
-    val fill = when {
-        !enabled -> Color.Transparent
-        primary -> if (hovered) theme.accent else theme.accent.copy(alpha = 0.88f)
-        danger -> if (hovered) theme.danger.copy(alpha = 0.18f) else theme.danger.copy(alpha = 0.10f)
-        hovered -> theme.hover
-        else -> theme.card
-    }
-    val content = if (primary && enabled) theme.onAccent else accent
-
-    Row(
-        modifier = modifier
-            .alpha(if (enabled) 1f else 0.4f)
-            .background(fill, RoundedCornerShape(Radii.md))
-            .border(
-                BorderStroke(1.dp, if (primary) Color.Transparent else theme.border),
-                RoundedCornerShape(Radii.md),
-            )
-            .focusRing()
-            .clickableRow(enabled = enabled, interaction = interaction, onClick = onClick)
-            .padding(
-                horizontal = if (compact) Space.sm else Space.md,
-                vertical = if (compact) Space.xs else Space.sm,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.xs),
-    ) {
-        if (glyph != null) QuestIcon(glyph, size = 14.dp, tint = content)
-        Text(text, style = MaterialTheme.typography.labelLarge, color = content, maxLines = 1)
-    }
-}
-
-@Composable
-public fun IconAction(
-    glyph: Glyph,
-    description: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    tint: Color = theme.textMuted,
-    size: Dp = 30.dp,
-    enabled: Boolean = true,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    Box(
-        modifier = modifier
-            .size(size)
-            .alpha(if (enabled) 1f else 0.35f)
-            .background(if (hovered && enabled) theme.hover else Color.Transparent, RoundedCornerShape(Radii.sm))
-            .focusRing()
-            .clickableRow(enabled = enabled, interaction = interaction, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        QuestIcon(glyph, size = size * 0.52f, tint = if (hovered && enabled) theme.text else tint, description = description)
-    }
-}
-
 @Composable
 public fun EmptyState(
     message: String,
     modifier: Modifier = Modifier,
     glyph: Glyph = Glyph.INBOX,
     hint: String? = null,
+    compact: Boolean = false,
+    action: (@Composable () -> Unit)? = null,
 ) {
     Column(
-        modifier = modifier.fillMaxWidth().padding(Space.xxxl),
+        modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = if (compact) Space.xl else 72.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Space.md),
+        verticalArrangement = Arrangement.spacedBy(Space.sm),
     ) {
-        QuestIcon(glyph, size = 40.dp, tint = theme.textFaint.copy(alpha = 0.55f))
-        Text(message, style = MaterialTheme.typography.bodyLarge, color = theme.textMuted)
+        QuestIcon(glyph, size = if (compact) 22.dp else 32.dp, tint = theme.textFaint.copy(alpha = 0.6f))
+        Text(
+            message,
+            style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
+            color = theme.textMuted,
+            textAlign = TextAlign.Center,
+        )
         if (hint != null) {
             Text(
                 hint,
                 style = MaterialTheme.typography.bodySmall,
                 color = theme.textFaint,
-                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 360.dp),
             )
         }
+        if (action != null) Box(Modifier.padding(top = Space.sm)) { action() }
     }
 }
 
-/** A labelled key, for the help screen and the command palette. */
+/** A key, drawn as a quiet key cap, for the manual, the hints and the pickers. */
 @Composable
-public fun KeyCap(text: String, modifier: Modifier = Modifier) {
+public fun KeyCap(label: String, modifier: Modifier = Modifier) {
     Text(
-        text = text,
+        KeyLabels.format(label),
         style = MaterialTheme.typography.labelSmall,
         color = theme.textMuted,
+        maxLines = 1,
         modifier = modifier
-            .background(theme.background, RoundedCornerShape(Radii.sm))
-            .border(BorderStroke(1.dp, theme.border), RoundedCornerShape(Radii.sm))
-            .padding(horizontal = Space.xs + 1.dp, vertical = 2.dp),
+            .background(theme.track, RoundedCornerShape(Radii.sm))
+            .padding(horizontal = 5.dp, vertical = 1.dp),
     )
 }

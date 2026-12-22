@@ -8,7 +8,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Property tests for the hybrid logical clock (§8.4).
+ * Property tests for the hybrid logical clock (§8.7).
  *
  * The property that matters is a *total* order whose lexicographic encoding
  * agrees with it, because replay determinism — and therefore sync correctness —
@@ -170,21 +170,20 @@ class HlcTest {
     }
 
     @Test
-    fun `encoded comparator matches decoded comparison`() {
+    fun `sorting by the encoded form matches sorting by the clock`() {
         val random = Random(9)
         val encoded = List(200) {
             Hlc(random.nextLong(0, 1_000_000_000), random.nextInt(0, 500), "n${random.nextInt(5)}").encode()
         }
-        val viaComparator = encoded.sortedWith(Hlc.ENCODED_ORDER)
-        val viaDecode = encoded.sortedBy { Hlc.decode(it) }
-        assertEquals(viaDecode, viaComparator)
+        assertEquals(encoded.sortedBy { Hlc.decode(it) }, Hlc.sort(encoded) { it })
     }
 
     @Test
-    fun `unparseable clocks sort last rather than crashing the comparator`() {
+    fun `clocks that cannot be read sort last rather than stopping the sort`() {
         val mixed = listOf("broken", Hlc(5, 0, "a").encode(), "", Hlc(1, 0, "a").encode())
-        val sorted = mixed.sortedWith(Hlc.ENCODED_ORDER)
-        assertEquals(Hlc(1, 0, "a").encode(), sorted[0])
-        assertEquals(Hlc(5, 0, "a").encode(), sorted[1])
+        assertEquals(
+            listOf(Hlc(1, 0, "a").encode(), Hlc(5, 0, "a").encode(), "", "broken"),
+            Hlc.sort(mixed) { it },
+        )
     }
 }

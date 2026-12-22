@@ -42,17 +42,21 @@ public data class DeviceIdentity(val id: String) {
          * (`localhost`, a container id), because `events-macbook.jsonl` is a
          * much friendlier thing to find in a synced folder than
          * `events-7f3a91.jsonl`.
+         *
+         * [hostname] is only asked when there is no stored name, which is once
+         * in the life of a machine: finding out what a computer is called can
+         * be slow, and no later launch has any use for the answer.
          */
         public fun loadOrCreate(
             configFile: Path,
-            hostname: String?,
+            hostname: () -> String?,
             random: Random = Random.Default,
         ): DeviceIdentity {
             if (configFile.exists()) {
                 val stored = runCatching { configFile.readText().trim() }.getOrNull()
                 if (!stored.isNullOrBlank()) return DeviceIdentity(sanitise(stored))
             }
-            val base = sanitise(hostname.orEmpty())
+            val base = sanitise(hostname().orEmpty())
             val id = if (base == "device" || base == "localhost") {
                 "device-" + random.nextInt(0x100000, 0xFFFFFF).toString(16)
             } else {

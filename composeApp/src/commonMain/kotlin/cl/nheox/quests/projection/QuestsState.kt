@@ -4,6 +4,7 @@ import cl.nheox.quests.domain.Difficulty
 import cl.nheox.quests.domain.Fear
 import cl.nheox.quests.domain.InventoryItem
 import cl.nheox.quests.domain.IsoInstant
+import cl.nheox.quests.domain.Priority
 import cl.nheox.quests.domain.Profile
 import cl.nheox.quests.domain.Quest
 import cl.nheox.quests.domain.Reward
@@ -87,29 +88,84 @@ public data class QuestsState(
     val levelUps: List<LevelUp> = emptyList(),
     val eventCount: Int = 0,
 ) {
-    public val openQuests: List<Quest> get() = quests.values.filter { it.isOpen }
+    /*
+     * What the screens ask for again and again, worked out once per state and
+     * only when first asked. A state never changes, so neither do these; a
+     * list that asks every row for its sub-quests would otherwise read the
+     * whole history once per row.
+     */
+    public val openQuests: List<Quest> by lazy(LazyThreadSafetyMode.PUBLICATION) { quests.values.filter { it.isOpen } }
+
+    private val childrenByParent: Map<String, List<Quest>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        quests.values.filter { it.parentId != null }
+            .groupBy { it.parentId.orEmpty() }
+            .mapValues { (_, children) -> children.sortedWith(compareBy({ it.createdAt }, { it.id })) }
+    }
+
+    public val totalXp: Long by lazy(LazyThreadSafetyMode.PUBLICATION) { skills.values.sumOf { it.totalXp } }
 
     public fun quest(id: String?): Quest? = id?.let { quests[it] }
 
     public fun skill(id: String?): Skill? = id?.let { skills[it] }
 
-    public fun children(parentId: String): List<Quest> =
-        quests.values.filter { it.parentId == parentId }.sortedBy { it.manualOrder }
+    /**
+     * A quest's direct children, in creation order.
+     *
+     * Creation order because it needs no clock: this is what delete, export and
+     * counts walk, and none of them should depend on the time of day. Anything
+     * that *presents* siblings orders them with
+     * [Priority.order], as the tree does.
+     */
+    public fun children(parentId: String): List<Quest> = childrenByParent[parentId].orEmpty()
 
     public fun roots(): List<Quest> =
         quests.values.filter { it.parentId == null || it.parentId !in quests }
 
-    /** Every descendant of a quest, depth first. Used by export and by delete. */
+    /**
+     * A quest and every descendant, breadth first. Used by delete.
+     *
+     * Each quest is visited once, so a parent cycle in a hand-edited log ends
+     * the walk instead of looping forever.
+     */
     public fun branch(id: String): List<Quest> {
         val root = quests[id] ?: return emptyList()
         val out = mutableListOf(root)
+        val seen = mutableSetOf(id)
         val queue = ArrayDeque(children(id))
         while (queue.isNotEmpty()) {
             val next = queue.removeFirst()
+            if (!seen.add(next.id)) continue
             out += next
             queue.addAll(children(next.id))
         }
         return out
+    }
+
+    /**
+     * A quest's ancestors, outermost first — the path a picker shows so two
+     * quests with one title can be told apart. Stops at a missing parent, and
+     * at a cycle should a hand-edited log ever contain one.
+     */
+    public fun ancestors(id: String): List<Quest> {
+        val out = ArrayDeque<Quest>()
+        val seen = mutableSetOf(id)
+        var parentId = quests[id]?.parentId
+        while (parentId != null && seen.add(parentId)) {
+            val parent = quests[parentId] ?: break
+            out.addFirst(parent)
+            parentId = parent.parentId
+        }
+        return out.toList()
+    }
+
+    /**
+     * Where [ids] can be moved: every open quest except those being moved and
+     * everything under them, since a quest inside its own branch would make
+     * the tree a cycle.
+     */
+    public fun moveTargets(ids: Collection<String>): List<Quest> {
+        val excluded = ids.flatMap { branch(it) }.mapTo(mutableSetOf()) { it.id }
+        return quests.values.filter { it.isOpen && it.id !in excluded }
     }
 
     public fun skillsOf(quest: Quest): List<Skill> =
@@ -117,11 +173,6 @@ public data class QuestsState(
 
     public fun skillByName(name: String): Skill? =
         skills.values.firstOrNull { it.name.equals(name, ignoreCase = true) }
-
-    public val totalXp: Long get() = skills.values.sumOf { it.totalXp }
-
-    public fun notesFor(questId: String): List<ScratchpadEntry> =
-        notes.values.filter { it.questId == questId }.sortedBy { it.createdAt }
 
     public fun globalNotes(): List<ScratchpadEntry> =
         notes.values.filter { it.questId == null }.sortedBy { it.createdAt }

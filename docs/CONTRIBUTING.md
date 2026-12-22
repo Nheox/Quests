@@ -14,6 +14,10 @@ Requires **JDK 21**. Everything else comes from the Gradle wrapper.
 ./gradlew createDistributable             # an app image, no packaging tools needed
 ```
 
+On a Mac, building the app opens and closes a window by itself:
+[packaging/macos](../packaging/macos/README.md#what-is-added-after-jpackage) says
+why.
+
 The app writes to `~/Quests` by default. To run against a throwaway folder
 without touching your real one:
 
@@ -39,20 +43,23 @@ projector's `when`. The `when` is exhaustive on purpose.
 balance number must not rewrite what somebody already earned.
 
 **Anything reachable by mouse must be reachable by keyboard.** Add it to
-`Shortcuts`, to the command palette (they are built from the same list), or
-both. Single-letter shortcuts must be suspended while `AppState.typing` is set.
+`Commands`, with its key if it has one, and it is in the menus, the palette, the
+keyboard and the manual's table at once. Write keys as on a PC (`Ctrl+N`); a Mac
+is shown its own. Single-letter shortcuts must be suspended while
+`AppState.typing` is set.
 
 **Never call `theme` or `strings` inside a non-composable lambda.** Capture them
 at the top of the composable instead; the compiler error is unhelpful.
 
-**Strings go in `i18n/Strings.kt` with both implementations.** English and
-Spanish ship together, and an interface of named properties means a missing
-translation is a compile error rather than a blank label a user discovers.
+**Strings go in `i18n/Strings.kt` and `i18n/StringsEn.kt`.** Only English
+ships, but no user-facing text is written inline: an interface of named
+properties means a future translation's missing string is a compile error
+rather than a blank label a user discovers.
 
 ## Tests
 
-The suite is 193 tests and should stay green. Four areas carry more weight than
-the rest, and a change that touches them wants a test with it:
+The suite should stay green. Four areas carry more weight than the rest, and a
+change that touches them wants a test with it:
 
 - **`BalanceTest`** — the numbers a user's whole history is denominated in.
   Expected values are written out by hand from the published formula, not
@@ -69,15 +76,43 @@ Run a single class with:
 ./gradlew :composeApp:desktopTest --tests '*ReplayTest*'
 ```
 
+A test that needs a window uses `Scene`, which has a clock, a pointer and a keyboard
+of its own and needs no screen.
+
+Two of the tests check nothing and only run when asked. `Screenshots` draws every
+screen, for looking at a change, and `Measure` times the slow paths:
+
+```sh
+QUESTS_SCREENSHOTS=/tmp/shots ./gradlew :composeApp:desktopTest --tests '*Screenshots*'
+QUESTS_MEASURE=/tmp/measure ./gradlew :composeApp:desktopTest --tests '*Measure*' --info
+```
+
 ## Documentation
 
 `docs/SPEC.md` is the specification Quests is built from and is treated as
 normative. Where the implementation departs from it, the departure is documented
 rather than silent — see the notes in `BALANCE.md` on the level curve and in
-`ARCHITECTURE.md` on `java.time`.
+`ARCHITECTURE.md` on `java.time` and on what is not built.
+
+`docs/MANUAL.md` is the manual the app shows on `F1`. It understands headings,
+paragraphs, lists, bold, italics and code, and nothing else. A key goes in code,
+`` `Ctrl+N` ``, and is shown the way each computer writes it; a test fails if it is
+not one the app knows.
+
+## Releasing
+
+Start the Build workflow by hand with a tag: *Actions → Build → Run workflow*. It
+builds and tries every package, puts them on the releases page together with the
+line that installs Quests on a Mac, and then runs that line on fresh Macs. What the
+page says is in `packaging/release.md`. A tag with more after the number, such as
+`v0.1.0-preview.2`, is marked as a preview.
+
+The line in the README names its release, because `releases/latest` leaves previews
+out. It can point there from the first full release on.
 
 ## Translations
 
-`i18n/StringsEs.kt` is Chilean Spanish. Further languages are welcome; the
-structure is deliberately ready for Weblate but not yet wired to it. Keep the
+Quests ships in English only, to avoid a half-translated interface with one
+maintainer. The structure is still ready for a translation: one new
+implementation of `Strings`, returned from `Translations.of`. Keep the
 `Strings` interface as the single list of keys.

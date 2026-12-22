@@ -1,15 +1,16 @@
 package cl.nheox.quests.ui
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -19,423 +20,225 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import cl.nheox.quests.domain.Dates
-import cl.nheox.quests.domain.SuggestContext
-import cl.nheox.quests.domain.Suggester
-import cl.nheox.quests.domain.Suggestion
+import cl.nheox.quests.domain.Quest
 import cl.nheox.quests.projection.QuestsState
-import cl.nheox.quests.ui.components.DifficultyBadge
-import cl.nheox.quests.ui.components.EnergyBar
-import cl.nheox.quests.ui.components.FearBadge
+import cl.nheox.quests.ui.components.ButtonStyle
+import cl.nheox.quests.ui.components.DayPicker
 import cl.nheox.quests.ui.components.HLine
 import cl.nheox.quests.ui.components.IconAction
-import cl.nheox.quests.ui.components.MonthGrid
-import cl.nheox.quests.ui.components.Pill
+import cl.nheox.quests.ui.components.PickerOption
+import cl.nheox.quests.ui.components.PickerPanel
 import cl.nheox.quests.ui.components.QuestButton
-import cl.nheox.quests.ui.components.XpPill
-import cl.nheox.quests.ui.components.clickableRow
-import cl.nheox.quests.ui.components.focusRing
+import cl.nheox.quests.ui.components.floating
+import cl.nheox.quests.ui.screens.parentOptions
 import cl.nheox.quests.ui.theme.Glyph
-import cl.nheox.quests.ui.theme.Palette
-import cl.nheox.quests.ui.theme.QuestIcon
-import cl.nheox.quests.ui.theme.Radii
+import cl.nheox.quests.ui.theme.Motion
 import cl.nheox.quests.ui.theme.Space
 import cl.nheox.quests.ui.theme.strings
 import cl.nheox.quests.ui.theme.theme
+import java.time.LocalDate
 
-/** The scrim every overlay sits on. Clicking it dismisses. */
+/** Draws whichever dialog is open over the window. */
 @Composable
-private fun Scrim(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun Overlays(app: AppState, state: QuestsState, commands: Commands) {
+    val close = { app.overlay = null }
+    when (val overlay = app.overlay) {
+        null -> Unit
+        Overlay.CommandPalette -> Scrim(close, Alignment.TopCenter) { CommandPalette(app, state, commands) }
+        Overlay.Suggester -> Scrim(close) { Suggester(app, state) }
+        is Overlay.Reschedule -> Scrim(close) { Reschedule(app, state, overlay.questIds) }
+        is Overlay.SkillPicker -> Scrim(close, Alignment.TopCenter) { SkillPicker(app, state, overlay.questIds) }
+        is Overlay.MoveUnder -> Scrim(close, Alignment.TopCenter) { MoveUnder(app, state, overlay.questIds) }
+        is Overlay.SkillForm -> Scrim(close) { SkillForm(app, state, state.skills[overlay.id]) }
+        is Overlay.RewardForm -> Scrim(close) { RewardForm(app, state.rewards[overlay.id]) }
+        is Overlay.ItemForm -> Scrim(close) { ItemForm(app, state.items[overlay.id]) }
+        is Overlay.Delete -> Scrim(close) { DeleteRecord(app, state, overlay.id) }
+    }
+}
+
+/**
+ * The window behind a dialog, dimmed; a click on it closes the dialog. What is
+ * searched in opens near the top, so its list grows downwards, and the rest in
+ * the middle.
+ */
+@Composable
+private fun Scrim(onDismiss: () -> Unit, alignment: Alignment = Alignment.Center, content: @Composable () -> Unit) {
+    val shown = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { shown.animateTo(1f, Motion.tween(Motion.SHORT)) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
     Box(
         Modifier
             .fillMaxSize()
-            .background(theme.background.copy(alpha = 0.72f))
-            .clickableRow(onClick = onDismiss),
-        contentAlignment = Alignment.Center,
+            .graphicsLayer { alpha = shown.value }
+            .background(Color.Black.copy(alpha = if (theme.isDark) 0.5f else 0.26f))
+            .pointerInput(Unit) { detectTapGestures { onDismiss() } }
+            .padding(vertical = if (alignment == Alignment.TopCenter) 88.dp else Space.xxl),
+        contentAlignment = alignment,
     ) {
-        content()
+        Box(
+            Modifier
+                // Its own clicks stay its own: one on its padding must not close it.
+                .pointerInput(Unit) { detectTapGestures { } }
+                .focusRequester(focus)
+                // Tab goes round inside the dialog, and not on to what is behind it.
+                .focusProperties { onExit = { cancelFocusChange() } }
+                .focusGroup(),
+        ) {
+            content()
+        }
     }
 }
 
+/** The surface of a dialog. */
 @Composable
-private fun Panel(
-    width: androidx.compose.ui.unit.Dp = 440.dp,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Column(
-        Modifier
-            .width(width)
-            .background(theme.surface, RoundedCornerShape(Radii.lg))
-            .padding(Space.lg),
-        content = content,
+internal fun DialogCard(width: Dp, content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(DialogRadius)
+    Column(Modifier.width(width).shadow(28.dp, shape).floating(shape), content = content)
+}
+
+private val DialogRadius = 14.dp
+
+@Composable
+internal fun DialogTitle(title: String, onClose: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.md, top = Space.md, bottom = Space.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = MaterialTheme.typography.headlineSmall, color = theme.text, modifier = Modifier.weight(1f), maxLines = 1)
+        IconAction(Glyph.CROSS, strings.actionClose, onClick = onClose)
+    }
+}
+
+/** "What now?" wherever it is asked, over whatever is showing. */
+@Composable
+private fun Suggester(app: AppState, state: QuestsState) {
+    DialogCard(480.dp) {
+        DialogTitle(strings.actionWhatNow) { app.overlay = null }
+        WhatNow(
+            app,
+            state,
+            Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()).padding(start = Space.lg, end = Space.lg, bottom = Space.lg),
+        )
+    }
+}
+
+/**
+ * Another day for one quest or many. What is about to move is listed, since a
+ * change to a dozen quests at once is not one to take on trust.
+ */
+@Composable
+private fun Reschedule(app: AppState, state: QuestsState, ids: List<String>) {
+    val text = strings
+    val quests = ids.mapNotNull { state.quests[it] }
+    fun move(day: LocalDate?) {
+        app.overlay = null
+        app.moveToDay(ids, day)
+        app.clearMarks()
+    }
+    DialogCard(272.dp) {
+        DialogTitle(text.menuPlanFor) { app.overlay = null }
+        Column(Modifier.padding(horizontal = Space.lg).padding(bottom = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
+            quests.take(QuestsListed).forEach { MovingQuest(it, app.today) }
+            if (quests.size > QuestsListed) {
+                Text(text.moreCount(quests.size - QuestsListed), style = MaterialTheme.typography.bodySmall, color = theme.textFaint)
+            }
+        }
+        DayPicker(
+            selected = quests.map { it.dueDate }.distinct().singleOrNull(),
+            today = app.today,
+            onPick = ::move,
+            modifier = Modifier.padding(horizontal = Space.sm),
+        )
+        if (quests.any { it.isOpen && it.isRepeating }) {
+            HLine()
+            QuestButton(
+                text.rescheduleNextRepetition,
+                onClick = {
+                    app.store.skipToNextRepetition(ids)
+                    app.overlay = null
+                    app.clearMarks()
+                },
+                modifier = Modifier.padding(Space.sm),
+                glyph = Glyph.REPEAT,
+                style = ButtonStyle.QUIET,
+            )
+        }
+    }
+}
+
+/** How many of the quests being moved are named before the rest are only counted. */
+private const val QuestsListed = 5
+
+@Composable
+private fun MovingQuest(quest: Quest, today: LocalDate) {
+    val due = quest.dueDate
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        Text(
+            quest.title,
+            style = MaterialTheme.typography.bodyMedium,
+            color = theme.textMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (due != null) {
+            Text(
+                strings.dayDate(due),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (due.isBefore(today)) theme.danger else theme.textFaint,
+            )
+        }
+    }
+}
+
+/**
+ * "Move under…" for one quest or several: the picker the details open beside
+ * Part of, offering only the parents that are possible. One action, undone
+ * in one go.
+ */
+@Composable
+private fun MoveUnder(app: AppState, state: QuestsState, ids: List<String>) {
+    val text = strings
+    val parents = ids.mapNotNull { state.quests[it] }.map { it.parentId }.toSet()
+    PickerPanel(
+        options = parentOptions(state, ids, text.topLevel),
+        // Ticked only when every one of them already has that parent.
+        selected = if (parents.size == 1) parents else emptySet(),
+        onPick = { parent -> app.store.moveUnder(ids, parent) },
+        onDismiss = { app.overlay = null },
+        searchPlaceholder = text.pickerSearchQuests,
     )
 }
 
-/**
- * "What now?" — three candidates, each with the reason it was chosen.
- *
- * The reasons are not decoration. A suggester that cannot say *why* gets
- * second-guessed and then ignored; one that says "your energy is high enough
- * for the scary one" is making an argument the user can agree or disagree with.
- */
+/** The skills of one quest or several. Ticked are the ones they all have; a click gives the skill to all, or takes it from all. */
 @Composable
-public fun SuggesterOverlay(
-    app: AppState,
-    state: QuestsState,
-    modifier: Modifier = Modifier,
-) {
+private fun SkillPicker(app: AppState, state: QuestsState, ids: List<String>) {
     val text = strings
-    val energy = app.energy(state)
-    var nonce by remember { mutableStateOf(0) }
-
-    val suggestions = remember(state, energy, app.suggesterMinutes, nonce) {
-        Suggester.suggest(
-            quests = state.quests.values,
-            context = SuggestContext(
-                energy = energy,
-                minutesAvailable = app.suggesterMinutes,
-                today = app.clock.today(),
-                skills = state.skills,
-            ),
-        )
-    }
-
-    Scrim(onDismiss = { app.overlay = null }) {
-        Panel(width = 520.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                QuestIcon(Glyph.TARGET, size = 18.dp, tint = theme.accent)
-                Text(text.suggesterTitle, style = MaterialTheme.typography.headlineSmall, color = theme.text)
-                Spacer(Modifier.weight(1f))
-                IconAction(Glyph.CROSS, text.actionClose, onClick = { app.overlay = null })
-            }
-
-            Spacer(Modifier.height(Space.md))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                Text(text.energy, style = MaterialTheme.typography.labelMedium, color = theme.textFaint)
-                Box(Modifier.width(96.dp)) { EnergyBar(energy) }
-                Text(
-                    text.energyBand(cl.nheox.quests.domain.Energy.band(energy)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = theme.textMuted,
-                )
-            }
-
-            Spacer(Modifier.height(Space.sm))
-            Text(text.suggesterMinutes, style = MaterialTheme.typography.labelMedium, color = theme.textFaint)
-            Spacer(Modifier.height(Space.xs))
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                listOf(10, 25, 45, 90, 180).forEach { minutes ->
-                    QuestButton(
-                        text = Dates.formatMinutes(minutes),
-                        compact = true,
-                        primary = app.suggesterMinutes == minutes,
-                        onClick = { app.suggesterMinutes = minutes },
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(Space.lg))
-            HLine()
-            Spacer(Modifier.height(Space.md))
-
-            if (suggestions.isEmpty()) {
-                Text(text.suggesterNoCandidates, style = MaterialTheme.typography.bodyMedium, color = theme.textMuted)
-            } else {
-                Column(
-                    Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(Space.sm),
-                ) {
-                    suggestions.forEach { suggestion ->
-                        SuggestionCard(app, suggestion)
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(Space.md))
-            QuestButton(text.suggesterRefresh, compact = true, glyph = Glyph.SHUFFLE, onClick = { nonce++ })
-        }
-    }
-}
-
-@Composable
-private fun SuggestionCard(app: AppState, suggestion: Suggestion) {
-    val text = strings
-    val quest = suggestion.quest
-
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(theme.card, RoundedCornerShape(Radii.md))
-            .focusRing()
-            .clickableRow {
-                app.selectedId = quest.id
-                app.overlay = null
-            }
-            .padding(Space.md),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-            Text(
-                quest.title,
-                style = MaterialTheme.typography.titleMedium,
-                color = theme.text,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-            )
-            XpPill(quest.projectedXp())
-        }
-        Spacer(Modifier.height(Space.xs))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-            DifficultyBadge(quest.difficulty)
-            FearBadge(quest.fear)
-            quest.estimatedMinutes?.let {
-                Pill(Dates.formatMinutes(it), leading = Glyph.CLOCK)
-            }
-        }
-        if (suggestion.reasons.isNotEmpty()) {
-            Spacer(Modifier.height(Space.sm))
-            Text(
-                suggestion.reasons.joinToString(" · ") { text.suggestionReason(it) },
-                style = MaterialTheme.typography.bodySmall,
-                color = theme.accent,
-            )
-        }
-        Spacer(Modifier.height(Space.sm))
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-            QuestButton(text.actionComplete, compact = true, primary = true, glyph = Glyph.CHECK, onClick = {
-                app.store.completeQuest(quest.id)
-            })
-            QuestButton(text.actionMarkWorked, compact = true, glyph = Glyph.CLOCK, onClick = {
-                app.store.markWorked(quest.id)
-                app.overlay = null
-            })
-        }
-    }
-}
-
-/**
- * Bulk reschedule with a review step (§7.4).
- *
- * The list of what is about to move is shown, because "reschedule 23 overdue
- * quests to tomorrow" is a destructive-feeling action and a silent one would be
- * frightening to use.
- */
-@Composable
-public fun RescheduleOverlay(
-    app: AppState,
-    state: QuestsState,
-    questIds: List<String>,
-    modifier: Modifier = Modifier,
-) {
-    val text = strings
-    val today = app.clock.today()
-    var month by remember { mutableStateOf(today) }
-    val quests = questIds.mapNotNull { state.quests[it] }
-
-    fun apply(date: java.time.LocalDate?) {
-        app.store.rescheduleAll(questIds, date)
-        app.overlay = null
-        app.clearMarks()
-    }
-
-    Scrim(onDismiss = { app.overlay = null }) {
-        Panel(width = 480.dp) {
-            Text(text.rescheduleOverdueTitle, style = MaterialTheme.typography.headlineSmall, color = theme.text)
-            Text(
-                text.rescheduleOverdueBody,
-                style = MaterialTheme.typography.bodySmall,
-                color = theme.textFaint,
-                modifier = Modifier.padding(top = Space.xxs),
-            )
-
-            Spacer(Modifier.height(Space.md))
-            Column(
-                Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState()),
-            ) {
-                quests.forEach { quest ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = Space.xxs),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Space.sm),
-                    ) {
-                        Text(
-                            quest.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = theme.textMuted,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                        )
-                        quest.dueDate?.let {
-                            Pill(it.toString(), color = theme.danger, leading = Glyph.CALENDAR)
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(Space.md))
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                QuestButton(text.rescheduleToday, compact = true, onClick = { apply(today) })
-                QuestButton(text.rescheduleTomorrow, compact = true, onClick = { apply(today.plusDays(1)) })
-                QuestButton(text.reschedulePlusWeek, compact = true, onClick = { apply(today.plusWeeks(1)) })
-                QuestButton(text.reschedulePlusMonth, compact = true, onClick = { apply(today.plusMonths(1)) })
-            }
-            Spacer(Modifier.height(Space.xs))
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                QuestButton(text.rescheduleNextRepetition, compact = true, glyph = Glyph.REPEAT, onClick = {
-                    questIds.forEach { app.store.advanceToNextRepetition(it) }
-                    app.overlay = null
-                    app.clearMarks()
-                })
-                QuestButton(text.rescheduleClear, compact = true, danger = true, onClick = { apply(null) })
-            }
-
-            Spacer(Modifier.height(Space.md))
-            Box(Modifier.background(theme.background, RoundedCornerShape(Radii.md))) {
-                MonthGrid(
-                    month = month,
-                    selected = null,
-                    today = today,
-                    onSelect = { apply(it) },
-                    onMonthChange = { month = it },
-                )
-            }
-        }
-    }
-}
-
-/** Batch skill assignment across a selection (§7.1). */
-@Composable
-public fun SkillPickerOverlay(
-    app: AppState,
-    state: QuestsState,
-    questIds: List<String>,
-    modifier: Modifier = Modifier,
-) {
-    val text = strings
-    var chosen by remember { mutableStateOf(emptySet<String>()) }
-
-    Scrim(onDismiss = { app.overlay = null }) {
-        Panel {
-            Text(text.fieldSkills, style = MaterialTheme.typography.headlineSmall, color = theme.text)
-            Text(
-                text.countSelected(questIds.size),
-                style = MaterialTheme.typography.bodySmall,
-                color = theme.textFaint,
-            )
-            Spacer(Modifier.height(Space.md))
-
-            if (state.skills.isEmpty()) {
-                Text(text.skillsEmpty, style = MaterialTheme.typography.bodyMedium, color = theme.textMuted)
-            } else {
-                Column(
-                    Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
-                ) {
-                    state.skills.values.sortedBy { it.name.lowercase() }.forEach { skill ->
-                        val picked = skill.id in chosen
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    if (picked) theme.accent.copy(alpha = 0.16f) else Color.Transparent,
-                                    RoundedCornerShape(Radii.sm),
-                                )
-                                .clickableRow {
-                                    chosen = if (picked) chosen - skill.id else chosen + skill.id
-                                }
-                                .padding(Space.sm),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Space.sm),
-                        ) {
-                            QuestIcon(
-                                if (picked) Glyph.CHECK else Glyph.SPARK,
-                                size = 13.dp,
-                                tint = if (picked) theme.accent else Palette.forSkill(skill.id),
-                            )
-                            Text(skill.name, style = MaterialTheme.typography.bodyLarge, color = theme.text)
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(Space.md))
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                QuestButton(text.actionAdd, primary = true, enabled = chosen.isNotEmpty(), onClick = {
-                    app.store.assignSkillsToAll(questIds, chosen, replace = false)
-                    app.overlay = null
-                    app.clearMarks()
-                })
-                QuestButton(text.actionSave, enabled = chosen.isNotEmpty(), onClick = {
-                    app.store.assignSkillsToAll(questIds, chosen, replace = true)
-                    app.overlay = null
-                    app.clearMarks()
-                })
-                Spacer(Modifier.weight(1f))
-                QuestButton(text.actionCancel, compact = true, onClick = { app.overlay = null })
-            }
-        }
-    }
-}
-
-/**
- * Delete confirmation.
- *
- * Kept even though delete is undoable, because deleting a parent takes its
- * whole branch with it and the branch size is the thing worth knowing before
- * rather than after.
- */
-@Composable
-public fun ConfirmDeleteOverlay(
-    app: AppState,
-    state: QuestsState,
-    questIds: List<String>,
-    title: String,
-    modifier: Modifier = Modifier,
-) {
-    val text = strings
-    val branchSize = questIds.sumOf { state.branch(it).size }
-
-    Scrim(onDismiss = { app.overlay = null }) {
-        Panel(width = 400.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                QuestIcon(Glyph.TRASH, size = 18.dp, tint = theme.danger)
-                Text(text.actionDelete, style = MaterialTheme.typography.headlineSmall, color = theme.text)
-            }
-            Spacer(Modifier.height(Space.md))
-            Text(
-                if (questIds.size == 1) title else text.countSelected(questIds.size),
-                style = MaterialTheme.typography.bodyLarge,
-                color = theme.textMuted,
-            )
-            if (branchSize > questIds.size) {
-                Spacer(Modifier.height(Space.xs))
-                Text(
-                    text.countSubQuests(branchSize - questIds.size),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = theme.warning,
-                )
-            }
-            Spacer(Modifier.height(Space.lg))
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                QuestButton(text.actionDelete, danger = true, glyph = Glyph.TRASH, onClick = {
-                    if (questIds.size == 1) {
-                        app.store.deleteQuest(questIds.first())
-                    } else {
-                        app.store.deleteAll(questIds)
-                    }
-                    if (app.selectedId in questIds) app.selectedId = null
-                    app.clearMarks()
-                    app.overlay = null
-                })
-                Spacer(Modifier.weight(1f))
-                QuestButton(text.actionCancel, onClick = { app.overlay = null })
-            }
-        }
-    }
+    val quests = ids.mapNotNull { state.quests[it] }
+    val shared = quests.map { it.skillIds }.reduceOrNull(Set<String>::intersect).orEmpty()
+    PickerPanel(
+        options = state.skills.values.sortedBy { it.name.lowercase() }.map { PickerOption(it.id, it.name, ring = theme.skill(it.id)) },
+        selected = shared,
+        onPick = { id -> if (id in shared) app.store.removeSkillFromAll(ids, id) else app.store.addSkillToAll(ids, id) },
+        onDismiss = { app.overlay = null },
+        searchPlaceholder = text.pickerSearchSkills,
+        create = { name -> if (name.isNotBlank()) app.store.addSkillToAll(ids, app.store.findOrCreateSkill(name)) },
+        createLabel = { text.newSkill(it) },
+        closeOnPick = false,
+    )
 }

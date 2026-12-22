@@ -113,15 +113,7 @@ public object MarkdownExport {
             },
         )
         append(escape(quest.title))
-        val facts = mutableListOf<String>()
-        quest.dueDate?.let { date ->
-            facts += "due " + dateFormat.format(date) + (quest.dueTime?.let { " ${it}" } ?: "")
-        }
-        facts += quest.difficulty.name.lowercase().replace('_', ' ')
-        if (quest.fear.index > 0) facts += "fear: ${quest.fear.name.lowercase()}"
-        quest.estimatedMinutes?.let { facts += Dates.formatMinutes(it) }
-        val skills = state.skillsOf(quest)
-        if (skills.isNotEmpty()) facts += skills.joinToString(", ") { "#" + it.name.replace(' ', '-') }
+        val facts = facts(quest, state)
         if (facts.isNotEmpty()) {
             append("  \n      _")
             append(facts.joinToString(" · "))
@@ -129,8 +121,23 @@ public object MarkdownExport {
         }
     }
 
+    /** What there is to say about a quest beyond its title, as short phrases. */
+    internal fun facts(quest: Quest, state: QuestsState): List<String> {
+        val facts = mutableListOf<String>()
+        quest.dueDate?.let { date ->
+            facts += "due " + dateFormat.format(date) + (quest.dueTime?.let { " ${it}" } ?: "")
+        }
+        facts += quest.difficulty.name.lowercase().replace('_', ' ')
+        if (quest.fear.index > 0) facts += "fear: ${quest.fear.name.lowercase()}"
+        quest.estimatedMinutes?.let { facts += Dates.formatMinutes(it) }
+        quest.rewardBonus?.takeIf { it > 0 }?.let { facts += "+$it bonus points" }
+        val skills = state.skillsOf(quest)
+        if (skills.isNotEmpty()) facts += skills.joinToString(", ") { "#" + it.name.replace(' ', '-') }
+        return facts
+    }
+
     /** Keeps a quest title with a pipe or an underscore from breaking a table. */
-    private fun escape(text: String): String = text
+    internal fun escape(text: String): String = text
         .replace("|", "\\|")
         .replace("*", "\\*")
         .replace("_", "\\_")

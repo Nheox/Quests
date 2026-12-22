@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>io.github.nheox.Quests</id>
   <name>Quests</name>
-  <summary>A local-first gamified quest tracker for real life</summary>
+  <summary>A local-first gamified planner for real life</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
 
@@ -21,6 +21,7 @@
     </p>
     <p>Features:</p>
     <ul>
+      <li>A planner that shows the week ahead day by day, and how full each day is</li>
       <li>Quests with difficulty, fear and urgency, sub-quests, repetition and reminders</li>
       <li>Skills that gain experience and level up from what you finish</li>
       <li>Reward points, rewards with escalating cost, and an inventory</li>

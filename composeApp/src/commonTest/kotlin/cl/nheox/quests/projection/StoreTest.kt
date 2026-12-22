@@ -3,15 +3,27 @@ package cl.nheox.quests.projection
 import cl.nheox.quests.domain.Clock
 import cl.nheox.quests.domain.Difficulty
 import cl.nheox.quests.domain.Fear
+import cl.nheox.quests.domain.LaunchView
 import cl.nheox.quests.domain.QuestState
 import cl.nheox.quests.domain.RepeatUnit
 import cl.nheox.quests.domain.Repetition
+import cl.nheox.quests.domain.SortDirection
+import cl.nheox.quests.domain.SortKey
+import cl.nheox.quests.domain.SortOrder
+import cl.nheox.quests.domain.Sorting
+import cl.nheox.quests.domain.ThemeMode
 import cl.nheox.quests.events.DeviceIdentity
 import cl.nheox.quests.events.FieldPatch
 import cl.nheox.quests.events.FileEventLog
 import cl.nheox.quests.events.QuestFields
 import cl.nheox.quests.events.SettingsFields
 import cl.nheox.quests.events.Vault
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import kotlin.io.path.createTempDirectory
 import kotlin.random.Random
 import kotlin.test.AfterTest
@@ -21,10 +33,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import java.nio.file.Path
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 
 /**
  * The store, end to end, against a real folder on disk.
@@ -80,6 +88,65 @@ class StoreTest {
         assertEquals(65L, state().skills.getValue(skill).totalXp)
         assertEquals(9, state().profile.rewardPointBalance)
         assertEquals(1, state().completions.size)
+    }
+
+    @Test
+    fun `a reward bonus is paid on completion, recorded, and returned by undo`() {
+        val skill = store.createSkill("Thesis")
+        // LOW at 30 minutes pays 2 points and 10 XP by formula.
+        val id = store.createQuest(
+            QuestDraft(title = "x", difficulty = Difficulty.LOW, estimatedMinutes = 30, skillIds = setOf(skill), rewardBonus = 5),
+        )
+        assertEquals(7, state().quests.getValue(id).projectedPoints())
+
+        store.completeQuest(id)
+        assertEquals(7, state().profile.rewardPointBalance)
+        assertEquals(7, state().quests.getValue(id).rewardPoints)
+        assertEquals(7, state().completions.single().points)
+        assertEquals(10L, state().skills.getValue(skill).totalXp, "a bonus is points only, never XP")
+
+        // The payout is what the event recorded, so it survives a restart
+        // whatever the formula says by then.
+        assertEquals(7, newStore().state.value.profile.rewardPointBalance)
+
+        store.undo()
+        assertEquals(0, state().profile.rewardPointBalance)
+    }
+
+    @Test
+    fun `a reward bonus can be set, changed and cleared by patch`() {
+        val id = store.createQuest(QuestDraft(title = "x", difficulty = Difficulty.LOW, estimatedMinutes = 30))
+        assertNull(state().quests.getValue(id).rewardBonus)
+
+        store.changeQuest(id, FieldPatch().setIntOrNull(QuestFields.REWARD_BONUS, 4))
+        assertEquals(4, state().quests.getValue(id).rewardBonus)
+        assertEquals(4, newStore().state.value.quests.getValue(id).rewardBonus)
+
+        store.changeQuest(id, FieldPatch().setIntOrNull(QuestFields.REWARD_BONUS, null))
+        assertNull(state().quests.getValue(id).rewardBonus)
+        assertNull(newStore().state.value.quests.getValue(id).rewardBonus, "an explicit null clears it on replay too")
+
+        store.changeQuest(id, FieldPatch().setIntOrNull(QuestFields.REWARD_BONUS, 3))
+        store.completeQuest(id)
+        assertEquals(5, state().profile.rewardPointBalance)
+    }
+
+    @Test
+    fun `a reward bonus carries to the next occurrence and to a duplicate`() {
+        val id = store.createQuest(
+            QuestDraft(
+                title = "Water the plants",
+                dueDate = LocalDate.of(2026, 10, 16),
+                repetition = Repetition(RepeatUnit.DAY, 3),
+                rewardBonus = 2,
+            ),
+        )
+        val copy = store.duplicateQuest(id)
+        assertEquals(2, state().quests.getValue(assertNotNull(copy)).rewardBonus)
+
+        store.completeQuest(id)
+        val next = state().quests.values.single { it.isOpen && it.id != copy }
+        assertEquals(2, next.rewardBonus)
     }
 
     @Test
@@ -258,30 +325,132 @@ class StoreTest {
         val parent = store.createQuest(QuestDraft(title = "Parent"))
         val child = store.createQuest(QuestDraft(title = "Child", parentId = parent))
 
-        store.reparent(parent, child)
+        store.moveUnder(listOf(parent), child)
         assertNull(state().quests.getValue(parent).parentId, "a cycle would hang the Plan tree")
     }
 
     @Test
-    fun `move to top and bottom reorder within siblings`() {
+    fun `pin to top and bottom reorder within siblings`() {
         val a = store.createQuest(QuestDraft(title = "a"))
         val b = store.createQuest(QuestDraft(title = "b"))
         val c = store.createQuest(QuestDraft(title = "c"))
+        assertTrue(listOf(a, b, c).all { state().quests.getValue(it).manualOrder == null }, "new quests start unpinned")
 
-        store.moveToTop(c)
-        assertTrue(state().quests.getValue(c).manualOrder < state().quests.getValue(a).manualOrder)
-        store.moveToBottom(a)
-        assertTrue(state().quests.getValue(a).manualOrder > state().quests.getValue(b).manualOrder)
+        store.pinToTop(c)
+        assertEquals(-1, state().quests.getValue(c).manualOrder)
+        store.pinToBottom(a)
+        assertEquals(1, state().quests.getValue(a).manualOrder)
+        assertEquals(listOf(c, b, a), visibleInPriorityOrder())
+
+        // Each new pin goes beyond the ones already there.
+        store.pinToTop(b)
+        assertEquals(-2, state().quests.getValue(b).manualOrder)
+        store.pinToBottom(c)
+        assertEquals(2, state().quests.getValue(c).manualOrder)
+        assertEquals(listOf(b, a, c), visibleInPriorityOrder())
     }
+
+    @Test
+    fun `pins are per sibling group`() {
+        val parent = store.createQuest(QuestDraft(title = "Parent"))
+        val child = store.createQuest(QuestDraft(title = "Child", parentId = parent))
+        val root = store.createQuest(QuestDraft(title = "Root"))
+        store.pinToTop(root)
+        store.pinToTop(root)
+        assertEquals(-1, state().quests.getValue(root).manualOrder, "re-pinning the only pin keeps its place")
+
+        // The root group's pin at -1 says nothing about the child's group.
+        store.pinToTop(child)
+        assertEquals(-1, state().quests.getValue(child).manualOrder)
+        store.pinToBottom(parent)
+        assertEquals(1, state().quests.getValue(parent).manualOrder)
+
+        // A child whose parent has not synced in yet shows among the roots, so
+        // it pins among them too.
+        val orphan = store.createQuest(QuestDraft(title = "Orphan", parentId = "q-not-here-yet"))
+        store.pinToTop(orphan)
+        assertEquals(-2, state().quests.getValue(orphan).manualOrder)
+    }
+
+    @Test
+    fun `new pins land beyond the anchor whatever older moves left behind`() {
+        // Values as a 0.4 "move to top" (0) and "move to bottom" (5) wrote them.
+        val legacyTop = store.createQuest(QuestDraft(title = "legacy top"))
+        val legacyBottom = store.createQuest(QuestDraft(title = "legacy bottom"))
+        val fresh = store.createQuest(QuestDraft(title = "fresh"))
+        store.changeQuest(legacyTop, FieldPatch().setIntOrNull(QuestFields.MANUAL_ORDER, 0))
+        store.changeQuest(legacyBottom, FieldPatch().setIntOrNull(QuestFields.MANUAL_ORDER, 5))
+
+        store.pinToTop(fresh)
+        assertEquals(-1, state().quests.getValue(fresh).manualOrder, "above the legacy top pin at 0")
+        assertEquals(listOf(fresh, legacyTop, legacyBottom), visibleInPriorityOrder())
+
+        // Crossing over: a top pin pinned to the bottom goes below every sibling.
+        store.pinToBottom(fresh)
+        assertEquals(6, state().quests.getValue(fresh).manualOrder)
+        assertEquals(listOf(legacyTop, legacyBottom, fresh), visibleInPriorityOrder())
+
+        // Only bottom pins left among the others: a top pin still starts at -1,
+        // never at a positive value that would read as the bottom.
+        store.clearPin(legacyTop)
+        store.pinToTop(legacyTop)
+        assertEquals(-1, state().quests.getValue(legacyTop).manualOrder)
+    }
+
+    @Test
+    fun `a pin and its clearing round-trip through the log`() {
+        val id = store.createQuest(QuestDraft(title = "x"))
+        val log = vault.logFile(device.id)
+        assertFalse(
+            Files.readString(log).contains(QuestFields.MANUAL_ORDER),
+            "a new quest writes no creation order",
+        )
+
+        store.pinToBottom(id)
+        assertEquals(1, newStore().state.value.quests.getValue(id).manualOrder)
+
+        store.clearPin(id)
+        assertNull(state().quests.getValue(id).manualOrder)
+        assertTrue(
+            Files.readAllLines(log).last().contains("\"${QuestFields.MANUAL_ORDER}\":null"),
+            "clearing is an explicit null on the wire",
+        )
+        assertNull(newStore().state.value.quests.getValue(id).manualOrder, "the clear survives a replay")
+
+        // Clearing what is not pinned writes nothing.
+        val before = Files.size(log)
+        store.clearPin(id)
+        assertEquals(before, Files.size(log))
+    }
+
+    @Test
+    fun `the next occurrence of a pinned repeating quest keeps the pin`() {
+        val id = store.createQuest(
+            QuestDraft(title = "Morning pages", dueDate = LocalDate.of(2026, 10, 15), repetition = Repetition(RepeatUnit.DAY, 1)),
+        )
+        store.pinToTop(id)
+        store.completeQuest(id)
+
+        val next = state().quests.values.single { it.isOpen }
+        assertEquals(-1, next.manualOrder)
+        assertEquals(-1, newStore().state.value.quests.getValue(next.id).manualOrder)
+    }
+
+    private fun visibleInPriorityOrder(): List<String> =
+        Sorting.sort(
+            state().openQuests,
+            SortOrder(SortKey.PRIORITY, SortDirection.DESCENDING),
+            clock = clock,
+        ).map { it.id }
 
     @Test
     fun `bulk operations apply to every selected quest`() {
         val ids = (1..5).map { store.createQuest(QuestDraft(title = "q$it")) }
-        store.rescheduleAll(ids, LocalDate.of(2026, 10, 20))
+        store.moveToDay(ids, LocalDate.of(2026, 10, 20))
         assertTrue(ids.all { state().quests.getValue(it).dueDate == LocalDate.of(2026, 10, 20) })
 
         val skill = store.createSkill("Thesis")
-        store.assignSkillsToAll(ids, setOf(skill))
+        store.addSkillToAll(ids, skill)
         assertTrue(ids.all { skill in state().quests.getValue(it).skillIds })
 
         store.setDifficultyForAll(ids, Difficulty.EXTREME)
@@ -297,16 +466,16 @@ class StoreTest {
                 repetition = Repetition(RepeatUnit.DAY, 3),
             ),
         )
-        store.advanceToNextRepetition(id)
+        store.skipToNextRepetition(listOf(id))
         assertEquals(LocalDate.of(2026, 10, 19), state().quests.getValue(id).dueDate)
     }
 
     @Test
     fun `clearing a due date clears its time too`() {
         val id = store.createQuest(
-            QuestDraft(title = "x", dueDate = LocalDate.of(2026, 10, 16), dueTime = java.time.LocalTime.of(15, 0)),
+            QuestDraft(title = "x", dueDate = LocalDate.of(2026, 10, 16), dueTime = LocalTime.of(15, 0)),
         )
-        store.reschedule(id, null)
+        store.moveToDay(listOf(id), null)
         assertNull(state().quests.getValue(id).dueDate)
         assertNull(state().quests.getValue(id).dueTime, "a time with no date would be unreachable")
     }
@@ -317,8 +486,8 @@ class StoreTest {
         store.createSkill("Thesis")
 
         val own = vault.logFile(device.id)
-        assertTrue(java.nio.file.Files.exists(own))
-        val others = java.nio.file.Files.list(root).use { stream ->
+        assertTrue(Files.exists(own))
+        val others = Files.list(root).use { stream ->
             stream.filter { it.fileName.toString().startsWith("events-") && it != own }.count()
         }
         assertEquals(0, others)
@@ -333,8 +502,29 @@ class StoreTest {
     @Test
     fun `an empty patch writes nothing at all`() {
         val id = store.createQuest(QuestDraft(title = "x"))
-        val before = java.nio.file.Files.size(vault.logFile(device.id))
+        val before = Files.size(vault.logFile(device.id))
         store.changeQuest(id, FieldPatch())
-        assertEquals(before, java.nio.file.Files.size(vault.logFile(device.id)))
+        assertEquals(before, Files.size(vault.logFile(device.id)))
+    }
+
+    @Test
+    fun `the launch view survives a restart, and one this version cannot open means the planner`() {
+        assertEquals(LaunchView.PLANNER, state().settings.launchView, "the planner is the default")
+
+        store.changeSettings(FieldPatch().setEnum(SettingsFields.LAUNCH_VIEW, LaunchView.PLAN))
+        assertEquals(LaunchView.PLAN, newStore().state.value.settings.launchView)
+
+        // A newer release's choice, or a hand edit: not the older PLAN, but the default.
+        store.changeSettings(FieldPatch().set(SettingsFields.LAUNCH_VIEW, "SHOP"))
+        assertEquals(LaunchView.PLANNER, newStore().state.value.settings.launchView)
+    }
+
+    @Test
+    fun `the theme follows the system unless set, and an unknown one follows it again`() {
+        assertEquals(ThemeMode.SYSTEM, state().settings.theme)
+        store.changeSettings(FieldPatch().setEnum(SettingsFields.THEME, ThemeMode.LIGHT))
+        assertEquals(ThemeMode.LIGHT, newStore().state.value.settings.theme)
+        store.changeSettings(FieldPatch().set(SettingsFields.THEME, "SEPIA"))
+        assertEquals(ThemeMode.SYSTEM, newStore().state.value.settings.theme)
     }
 }

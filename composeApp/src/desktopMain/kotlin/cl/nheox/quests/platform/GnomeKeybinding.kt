@@ -5,7 +5,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Installs the global quick-capture shortcut as a GNOME custom keybinding.
  *
- * This is the plan of record from §8.3, and it is worth restating why the app
+ * This is the plan of record from §8.6, and it is worth restating why the app
  * does not simply grab a key itself:
  *
  *  1. mutter on GNOME ≥ 49 no longer honours XWayland global key grabs, so a
@@ -72,20 +72,6 @@ public object GnomeKeybinding {
         val wroteCommand = run("gsettings", "set", target, "command", command) != null
         val wroteBinding = run("gsettings", "set", target, "binding", binding) != null
         return wroteName && wroteCommand && wroteBinding
-    }
-
-    public fun isInstalled(): Boolean {
-        val existing = run("gsettings", "get", SCHEMA, "custom-keybindings") ?: return false
-        return SLOT in parseList(existing)
-    }
-
-    public fun uninstall(): Boolean {
-        val existing = run("gsettings", "get", SCHEMA, "custom-keybindings") ?: return false
-        val remaining = parseList(existing).filterNot { it == SLOT }
-        return run(
-            "gsettings", "set", SCHEMA, "custom-keybindings",
-            if (remaining.isEmpty()) "[]" else remaining.joinToString(prefix = "[", postfix = "]") { "'$it'" },
-        ) != null
     }
 
     /** `['/a/', '/b/']` or `@as []` — gsettings prints both forms. */

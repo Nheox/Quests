@@ -1,11 +1,12 @@
 package cl.nheox.quests.domain
 
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Table-driven tests for the XP and level maths (§8.4).
+ * Table-driven tests for the XP and level maths (§8.7).
  *
  * These are the numbers a user's whole history is denominated in, so the
  * expected values are written out by hand from the published formula rather
@@ -79,6 +80,48 @@ class BalanceTest {
         assertEquals(3, Balance.rewardPoints(Difficulty.LOW, 60))
         assertEquals(2, Balance.rewardPoints(Difficulty.LOW, 30))
         assertEquals(20, Balance.rewardPoints(Difficulty.EXTREME, 120))
+    }
+
+    @Test
+    fun `reward bonus adds to the formula and nothing else`() {
+        data class Case(
+            val difficulty: Difficulty,
+            val minutes: Int?,
+            val bonus: Int?,
+            val expected: Int,
+        )
+
+        // round(2 × difficulty × duration) + (rewardBonus ?: 0)
+        val cases = listOf(
+            Case(Difficulty.LOW, 30, null, 2),
+            Case(Difficulty.LOW, 30, 0, 2),
+            Case(Difficulty.LOW, 30, 1, 3),
+            Case(Difficulty.LOW, 30, 5, 7),
+            Case(Difficulty.MODERATE, null, 10, 13),
+            Case(Difficulty.EXTREME, 120, 3, 23),
+            Case(Difficulty.TRIVIAL, 1, 100, 101),
+            // Only a hand-edited log can say -4; it must not turn completion
+            // into a fine.
+            Case(Difficulty.LOW, 30, -4, 2),
+        )
+
+        cases.forEach { case ->
+            assertEquals(
+                case.expected,
+                Balance.rewardPoints(case.difficulty, case.minutes, case.bonus),
+                "points for ${case.difficulty}/${case.minutes}/bonus ${case.bonus}",
+            )
+        }
+    }
+
+    @Test
+    fun `a quest's projected payout carries its bonus into points and never into xp`() {
+        val created = Instant.parse("2026-10-01T09:00:00Z")
+        val plain = Quest(id = "q", title = "q", difficulty = Difficulty.LOW, createdAt = created, updatedAt = created)
+        val bonused = plain.copy(rewardBonus = 5)
+        assertEquals(2, plain.projectedPoints())
+        assertEquals(7, bonused.projectedPoints())
+        assertEquals(plain.projectedXp(), bonused.projectedXp())
     }
 
     @Test

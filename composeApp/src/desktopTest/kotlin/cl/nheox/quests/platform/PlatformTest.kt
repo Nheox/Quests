@@ -1,14 +1,16 @@
 package cl.nheox.quests.platform
 
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import java.nio.file.Files
-import java.nio.file.Path
-import java.nio.charset.StandardCharsets
 
 /**
  * The desktop-only plumbing.
@@ -57,14 +59,14 @@ class SingleInstanceTest {
     fun `a command reaches the listening instance`() {
         val primary = SingleInstance(runtimeDir)
         assertTrue(primary.claim())
-        val received = java.util.concurrent.LinkedBlockingQueue<SingleInstance.Command>()
+        val received = LinkedBlockingQueue<SingleInstance.Command>()
         try {
             assertTrue(primary.listen { received.put(it) })
 
             val secondary = SingleInstance(runtimeDir)
             assertTrue(secondary.send(SingleInstance.Command.CAPTURE))
 
-            val delivered = received.poll(5, java.util.concurrent.TimeUnit.SECONDS)
+            val delivered = received.poll(5, TimeUnit.SECONDS)
             assertEquals(SingleInstance.Command.CAPTURE, delivered)
         } finally {
             primary.release()
@@ -145,7 +147,7 @@ class GnomeKeybindingTest {
 
     @Test
     fun `the command the binding runs is the documented one`() {
-        // §8.3: the compositor owns the shortcut and runs this; the app does not
+        // §8.6: the compositor owns the shortcut and runs this; the app does not
         // grab a key itself.
         assertEquals("quests --capture", GnomeKeybinding.COMMAND)
     }
@@ -171,5 +173,50 @@ class AppPathsTest {
     @Test
     fun `the default vault is a plainly named folder in the home directory`() {
         assertEquals("Quests", AppPaths.defaultVault().fileName.toString())
+    }
+
+    @Test
+    fun `the pending folder lives beside the pointer, in the config directory`() {
+        // Never in the data folder: which folder this machine uses is this
+        // machine's business, and must not sync.
+        assertEquals(AppPaths.configDir(), AppPaths.pendingVaultFile().parent)
+        assertTrue(AppPaths.pendingVaultFile() != AppPaths.vaultPointerFile())
+    }
+
+    @Test
+    fun `paths under home are shown with a tilde`() {
+        data class Case(val path: String, val expected: String)
+
+        val home = Path.of("/home/ana")
+        listOf(
+            Case("/home/ana/Quests", "~/Quests"),
+            Case("/home/ana/Dropbox/Shared Quests", "~/Dropbox/Shared Quests"),
+            Case("/home/ana", "~"),
+            Case("/home/ana/./Quests/../Quests", "~/Quests"),
+            // A sibling that merely starts with the same letters is not home.
+            Case("/home/anabel/Quests", "/home/anabel/Quests"),
+            Case("/Volumes/Backup/Quests", "/Volumes/Backup/Quests"),
+        ).forEach { case -> assertEquals(case.expected, AppPaths.displayPath(Path.of(case.path), home), case.path) }
+    }
+}
+
+class MacIntegrationTest {
+
+    @Test
+    fun `the process is named Quests and follows the system appearance`() {
+        // Without these, a Mac shows the main class name in the menu bar and
+        // light title bars in dark mode. They are plain properties, so they
+        // are checked on every platform.
+        MacIntegration.configureProcess()
+        assertEquals("Quests", System.getProperty("apple.awt.application.name"))
+        assertEquals("system", System.getProperty("apple.awt.application.appearance"))
+    }
+
+    @Test
+    fun `finishing with no quit pending does nothing`() {
+        // Called after every exit, including the tray's Close, where macOS
+        // asked nothing; answering a question nobody asked must not end the
+        // process here.
+        MacIntegration.finishQuit()
     }
 }
