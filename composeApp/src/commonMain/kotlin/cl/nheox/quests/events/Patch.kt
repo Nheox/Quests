@@ -1,12 +1,9 @@
 package cl.nheox.quests.events
 
-import cl.nheox.quests.domain.Difficulty
-import cl.nheox.quests.domain.EnergyMode
-import cl.nheox.quests.domain.Fear
-import cl.nheox.quests.domain.Language
+import cl.nheox.quests.domain.Iso
 import cl.nheox.quests.domain.Reminder
 import cl.nheox.quests.domain.Repetition
-import cl.nheox.quests.domain.Urgency
+import cl.nheox.quests.domain.Settings
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.SetSerializer
 import kotlinx.serialization.builtins.serializer
@@ -23,7 +20,7 @@ import java.time.LocalTime
  * field, but it must not be dynamic in the code that produces it: a typo in a
  * field name would silently do nothing. So every writer goes through a builder
  * whose setters are named, typed and enumerated here, and every reader goes
- * through an exhaustive `when` on the same names (see Projector).
+ * through a `when` on the same names (projection/Fields.kt).
  */
 public class FieldPatch {
     private val fields = linkedMapOf<String, JsonElement>()
@@ -38,13 +35,13 @@ public class FieldPatch {
 
     public fun set(key: String, value: Boolean): FieldPatch = put(key, JsonPrimitive(value))
 
-    public fun setEnum(key: String, value: Enum<*>): FieldPatch = put(key, JsonPrimitive(serialNameOf(value)))
+    public fun setEnum(key: String, value: Enum<*>): FieldPatch = put(key, JsonPrimitive(value.name))
 
     public fun setDate(key: String, value: LocalDate?): FieldPatch =
         put(key, value?.let { JsonPrimitive(it.toString()) } ?: JsonNull)
 
     public fun setTime(key: String, value: LocalTime?): FieldPatch =
-        put(key, value?.let { JsonPrimitive(it.format(cl.nheox.quests.domain.Iso.TIME)) } ?: JsonNull)
+        put(key, value?.let { JsonPrimitive(it.format(Iso.TIME)) } ?: JsonNull)
 
     public fun setIntOrNull(key: String, value: Int?): FieldPatch =
         put(key, value?.let { JsonPrimitive(it) } ?: JsonNull)
@@ -68,14 +65,6 @@ public class FieldPatch {
     private fun put(key: String, value: JsonElement): FieldPatch {
         fields[key] = value
         return this
-    }
-
-    public companion object {
-        /** Honours `@SerialName`, so `RepeatUnit.DAY` writes as `"day"`. */
-        private fun serialNameOf(value: Enum<*>): String = when (value) {
-            is Difficulty, is Fear, is Urgency, is EnergyMode, is Language -> value.name
-            else -> value.name
-        }
     }
 }
 
@@ -139,10 +128,10 @@ public object SettingsFields {
     public const val LANGUAGE: String = "language"
     public const val SOUNDS_ENABLED: String = "soundsEnabled"
     public const val FAILURE_COSTS_POINTS: String = "failureCostsPoints"
-    /** Legacy, from the removed digest: see [cl.nheox.quests.domain.Settings.dailyDigestEnabled]. */
+    /** Legacy, from the removed digest: see [Settings.dailyDigestEnabled]. */
     public const val DAILY_DIGEST_ENABLED: String = "dailyDigestEnabled"
 
-    /** Legacy, from the removed digest: see [cl.nheox.quests.domain.Settings.dailyDigestTime]. */
+    /** Legacy, from the removed digest: see [Settings.dailyDigestTime]. */
     public const val DAILY_DIGEST_TIME: String = "dailyDigestTime"
 
     /** Legacy, from the removed launch notification: see [cl.nheox.quests.domain.Settings.overdueSummaryOnLaunch]. */

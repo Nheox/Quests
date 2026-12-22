@@ -52,16 +52,23 @@ public data class Hlc(
             return Hlc(millis, counter, parts[2])
         }
 
-        /** Orders encoded clocks without decoding, for cheap sorting of raw lines. */
-        public val ENCODED_ORDER: Comparator<String> = Comparator { a, b ->
-            val left = decode(a)
-            val right = decode(b)
-            when {
-                left != null && right != null -> left.compareTo(right)
-                left == null && right == null -> a.compareTo(b)
-                left == null -> 1
-                else -> -1
-            }
+        /**
+         * [items] in the order of their clocks, each of which is read once.
+         *
+         * One that cannot be read goes last, by its text, so that the order is
+         * total whatever a hand edit has done to it.
+         */
+        public fun <T> sort(items: Collection<T>, encoded: (T) -> String): List<T> =
+            items.map { Stamped(it, encoded(it)) }.sorted().map { it.item }
+    }
+
+    private class Stamped<T>(val item: T, private val text: String) : Comparable<Stamped<T>> {
+        private val clock = decode(text)
+
+        override fun compareTo(other: Stamped<T>): Int = when {
+            clock != null && other.clock != null -> clock.compareTo(other.clock)
+            clock == null && other.clock == null -> text.compareTo(other.text)
+            else -> if (clock == null) 1 else -1
         }
     }
 }
@@ -122,12 +129,4 @@ public class HlcGenerator(
         } else {
             Hlc(wallMillis, counter + 1, nodeId)
         }
-
-    public companion object {
-        public fun seeded(nodeId: String, physicalNow: () -> Long, seenClocks: Iterable<Hlc>): HlcGenerator {
-            val generator = HlcGenerator(nodeId, physicalNow)
-            seenClocks.maxOrNull()?.let { generator.observe(it) }
-            return generator
-        }
-    }
 }

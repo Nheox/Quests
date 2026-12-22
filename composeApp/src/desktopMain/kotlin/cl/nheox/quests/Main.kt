@@ -128,6 +128,7 @@ private class Runtime(
             val vault = Vault(vaultRoot)
             vault.prepare()
             val log = FileEventLog(vault, device)
+            java.lang.Runtime.getRuntime().addShutdownHook(Thread(log::flush))
             val store = QuestStore(vault, device, log, clock)
             store.load()
             val exporter = Exporter(vault, clock)

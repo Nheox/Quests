@@ -94,6 +94,18 @@ class EventLogTest {
     }
 
     @Test
+    fun `a last line that an editor left without its end is not joined to the next one`() {
+        log.append(listOf(quest("q1", 1)))
+        val file = vault.logFile(device.id)
+        file.writeText(file.readText().trimEnd())
+        log.append(listOf(quest("q2", 2)))
+
+        val loaded = log.load()
+        assertEquals(listOf("q1", "q2"), loaded.events.filterIsInstance<Event.QuestCreated>().map { it.id })
+        assertTrue(loaded.skipped.isEmpty())
+    }
+
+    @Test
     fun `defaults are omitted to keep lines readable`() {
         val minimal = Event.QuestCreated(
             ts = now,
@@ -127,6 +139,34 @@ class EventLogTest {
         assertEquals(listOf("q1", "q2"), loaded.events.filterIsInstance<Event.QuestCreated>().map { it.id })
         assertEquals(2, loaded.skipped.size)
         assertTrue(loaded.skipped.all { it.file == "events-macbook.jsonl" })
+    }
+
+    @Test
+    fun `bytes that are not text cost one line, not everything after them`() {
+        vault.prepare()
+        val good = EventCodec.encode(quest("q1", 1)).encodeToByteArray()
+        val alsoGood = EventCodec.encode(quest("q2", 2)).encodeToByteArray()
+        val torn = byteArrayOf('{'.code.toByte(), 0xC3.toByte(), 0x28)
+        val newline = "\n".encodeToByteArray()
+        Files.write(vault.logFile(device.id), good + newline + torn + newline + alsoGood + newline)
+
+        val loaded = log.load()
+        assertEquals(listOf("q1", "q2"), loaded.events.filterIsInstance<Event.QuestCreated>().map { it.id })
+        assertEquals(listOf(2), loaded.skipped.map { it.lineNumber })
+    }
+
+    @Test
+    fun `a log long enough to be shared between cores reads in order, bad lines and all`() {
+        val events = List(2_000) { quest("q$it", it) }
+        log.append(events)
+        val lines = Files.readAllLines(vault.logFile(device.id)).toMutableList()
+        lines.add(1_500, "not an event")
+        lines.add(700, "")
+        Files.write(vault.logFile(device.id), lines)
+
+        val loaded = log.load()
+        assertEquals(events, loaded.events)
+        assertEquals(listOf(1_502), loaded.skipped.map { it.lineNumber })
     }
 
     @Test

@@ -1,11 +1,11 @@
 package cl.nheox.quests.events
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.name
 import kotlin.io.path.readText
-import kotlin.io.path.writeText
 
 @Serializable
 public data class Snapshot(
@@ -37,8 +37,22 @@ public object Snapshots {
      * Matched on the parsed name rather than a prefix, so `mac` does not claim
      * `mac-mini-00001.json`.
      */
-    public fun listOwn(vault: Vault, device: String): List<Path> =
-        list(vault).filter { fileName.matchEntire(it.name)?.groupValues?.get(1) == device }
+    public fun listOwn(vault: Vault, device: String): List<Path> = list(vault).filter { deviceOf(it) == device }
+
+    /**
+     * What there is to load: the newest snapshot of each device that can be
+     * read, with where it came from.
+     *
+     * A device writes each one from everything it had, the one before
+     * included, so the earlier ones would add nothing but time. They stay as
+     * the way back should the newest be damaged, or not have synced yet.
+     */
+    public fun newest(vault: Vault): List<Pair<Path, Snapshot>> =
+        list(vault).groupBy(::deviceOf).values.mapNotNull { files ->
+            files.asReversed().firstNotNullOfOrNull { file -> read(file)?.let { file to it } }
+        }
+
+    private fun deviceOf(file: Path): String? = fileName.matchEntire(file.name)?.groupValues?.get(1)
 
     public fun read(file: Path): Snapshot? = runCatching {
         EventCodec.json.decodeFromString(Snapshot.serializer(), file.readText())
@@ -57,8 +71,11 @@ public object Snapshots {
         vault.prepare()
         val index = nextIndex(vault, snapshot.device)
         val target = vault.snapshotsDir.resolve("${snapshot.device}-${index.toString().padStart(5, '0')}.json")
-        target.writeText(EventCodec.prettyJson.encodeToString(Snapshot.serializer(), snapshot))
-        return target
+        // Under its own name only once it is whole: half of one would stand in
+        // the way of every later one, here and on the devices it syncs to.
+        val temp = target.resolveSibling(target.name + ".tmp")
+        writeThrough(temp, EventCodec.prettyJson.encodeToString(Snapshot.serializer(), snapshot))
+        return Files.move(temp, target)
     }
 }
 
@@ -97,7 +114,7 @@ public object Compaction {
      * interleaving, so removing it cannot change the outcome.
      */
     public fun compact(ownEvents: List<Event>): Result {
-        val ordered = ownEvents.sortedWith(compareBy(Hlc.ENCODED_ORDER) { it.hlc })
+        val ordered = Hlc.sort(ownEvents) { it.hlc }
 
         // Walk backwards: the first time a field is seen is its last setting.
         val seenFields = HashSet<Pair<String, String>>()
@@ -129,19 +146,18 @@ public object Compaction {
      * is still on disk even though the log no longer carries it.
      */
     public fun run(vault: Vault, device: DeviceIdentity, log: FileEventLog): Result? {
-        val all = log.load().events
-        val own = all.filter { it.device == device.id }
+        // The newest snapshot stands for every earlier one, so none may follow
+        // one that cannot be read just now.
+        val newest = Snapshots.listOwn(vault, device.id).lastOrNull()
+        if (newest != null && Snapshots.read(newest) == null) return null
+        val own = log.load().events.filter { it.device == device.id }
         if (own.isEmpty()) return null
         val result = compact(own)
         if (!result.changedAnything) return result
-        val highest = result.kept.maxWithOrNull(compareBy(Hlc.ENCODED_ORDER) { it.hlc })?.hlc ?: return result
-        Snapshots.write(
-            vault,
-            Snapshot(device = device.id, upToHlc = highest, events = result.kept),
-        )
+        Snapshots.write(vault, Snapshot(device = device.id, upToHlc = result.kept.last().hlc, events = result.kept))
         // The snapshot is on disk before the log is replaced, so a crash between
         // the two loses nothing: load() unions both and deduplicates by clock.
-        log.rewriteOwnLog(emptyList())
+        log.clearOwnLog()
         return result
     }
 
@@ -167,10 +183,7 @@ public object Compaction {
         else -> null
     }
 
-    private fun withFields(
-        event: Event,
-        fields: Map<String, kotlinx.serialization.json.JsonElement>,
-    ): Event = when (event) {
+    private fun withFields(event: Event, fields: Map<String, JsonElement>): Event = when (event) {
         is Event.QuestChanged -> event.copy(fields = fields)
         is Event.SkillChanged -> event.copy(fields = fields)
         is Event.RewardChanged -> event.copy(fields = fields)

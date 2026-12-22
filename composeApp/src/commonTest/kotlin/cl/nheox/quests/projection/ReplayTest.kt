@@ -10,16 +10,17 @@ import cl.nheox.quests.events.EventCodec
 import cl.nheox.quests.events.FieldPatch
 import cl.nheox.quests.events.Hlc
 import cl.nheox.quests.events.QuestFields
+import java.time.Instant
+import java.time.LocalDate
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
-import java.time.Instant
-import java.time.LocalDate
 
 /**
- * Replay determinism (§8.4).
+ * Replay determinism (§8.7).
  *
  * This is the test that protects sync correctness. If projection ever depends
  * on the order logs happen to be read in, two devices looking at the same folder
@@ -374,4 +375,18 @@ class ReplayTest {
         created("q4", 32, node = "ubuntu", title = "To be deleted"),
         Event.QuestDeleted(at(33), clock(33, node = "ubuntu"), "ubuntu", "q4"),
     )
+
+    @Test
+    fun `what a change does not touch is the same object afterwards`() {
+        // The interface redraws what is no longer the same, so this is what keeps a long list still while one line changes.
+        val before = Projector.replay(listOf(skill("s_1", "Writing"), created("q_1", 1), created("q_2", 2)))
+        val after = Projector.apply(before, listOf(changed("q_1", 3, patch = FieldPatch().set(QuestFields.TITLE, "Renamed"))))
+
+        assertEquals("Renamed", after.quests.getValue("q_1").title)
+        assertEquals("Quest q_1", before.quests.getValue("q_1").title)
+        assertSame(before.quests["q_2"], after.quests["q_2"])
+        assertSame(before.skills, after.skills)
+        assertSame(before.completions, after.completions)
+        assertSame(before.settings, after.settings)
+    }
 }
