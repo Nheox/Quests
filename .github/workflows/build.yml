@@ -391,3 +391,27 @@ jobs:
           case "$TAG" in *-*) kind=(--prerelease) ;; *) kind=() ;; esac
           gh release create "$TAG" files/* --target "$GITHUB_SHA" --title "Quests ${TAG#v}" \
             --notes-file "$RUNNER_TEMP/notes.md" "${kind[@]}"
+
+  # The line for Terminal, on Macs that have never seen Quests. It ends with the
+  # installer open, which is as far as anyone gets without pressing its button.
+  try-release:
+    name: Try the release (${{ matrix.runner }})
+    needs: release
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    steps:
+      - name: Fetch it and open its installer
+        env:
+          TAG: ${{ inputs.release }}
+        run: |
+          curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/install.sh" | bash
+          for _ in $(seq 30); do
+            pgrep -fl /Quests/Quests.app/Contents/MacOS/Quests && exit 0
+            sleep 1
+          done
+          echo "The installer did not open."
+          exit 1

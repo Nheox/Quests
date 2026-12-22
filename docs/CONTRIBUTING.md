@@ -99,6 +99,17 @@ paragraphs, lists, bold, italics and code, and nothing else. A key goes in code,
 `` `Ctrl+N` ``, and is shown the way each computer writes it; a test fails if it is
 not one the app knows.
 
+## Releasing
+
+Start the Build workflow by hand with a tag: *Actions → Build → Run workflow*. It
+builds and tries every package, puts them on the releases page together with the
+line that installs Quests on a Mac, and then runs that line on fresh Macs. What the
+page says is in `packaging/release.md`. A tag with more after the number, such as
+`v0.1.0-preview.2`, is marked as a preview.
+
+The line in the README names its release, because `releases/latest` leaves previews
+out. It can point there from the first full release on.
+
 ## Translations
 
 Quests ships in English only, to avoid a half-translated interface with one
