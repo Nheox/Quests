@@ -218,15 +218,15 @@ class EventLogTest {
     @Test
     fun `a stored device name is reused on the next launch`() {
         val configFile = root.resolve("config").resolve("device")
-        val first = DeviceIdentity.loadOrCreate(configFile, "localhost")
-        val second = DeviceIdentity.loadOrCreate(configFile, "something-else")
+        val first = DeviceIdentity.loadOrCreate(configFile, { "localhost" })
+        val second = DeviceIdentity.loadOrCreate(configFile, { error("a named device has no reason to ask again") })
         assertEquals(first, second)
         assertNotNull(Files.readString(configFile))
     }
 
     @Test
     fun `a useless hostname gets a suffix instead of colliding`() {
-        val identity = DeviceIdentity.loadOrCreate(root.resolve("c1").resolve("device"), "localhost")
+        val identity = DeviceIdentity.loadOrCreate(root.resolve("c1").resolve("device"), { "localhost" })
         assertTrue(identity.id.startsWith("device-"), "was ${identity.id}")
     }
 

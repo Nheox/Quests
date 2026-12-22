@@ -124,7 +124,7 @@ private class Runtime(
          */
         fun open(vaultRoot: Path): Runtime {
             val clock = Clock.System
-            val device = DeviceIdentity.loadOrCreate(AppPaths.deviceFile(), AppPaths.hostname())
+            val device = DeviceIdentity.loadOrCreate(AppPaths.deviceFile(), AppPaths::hostname)
             val vault = Vault(vaultRoot)
             vault.prepare()
             val log = FileEventLog(vault, device)
@@ -247,7 +247,7 @@ private fun switchToPendingFolder(stored: Path?): Pair<Path?, ((Strings) -> Stri
     val (folder, outcome) = FolderSwitch.finish(
         stored = stored,
         pending = pending,
-        device = { DeviceIdentity.loadOrCreate(AppPaths.deviceFile(), AppPaths.hostname()).id },
+        device = { DeviceIdentity.loadOrCreate(AppPaths.deviceFile(), AppPaths::hostname).id },
         remember = AppPaths::rememberVault,
     )
     val shown = AppPaths.display(pending)

@@ -1,5 +1,6 @@
 package cl.nheox.quests.platform
 
+import cl.nheox.quests.Os
 import cl.nheox.quests.events.Vault
 import java.nio.file.Files
 import java.nio.file.Path
@@ -23,14 +24,12 @@ public object AppPaths {
 
     private val home: Path get() = Paths.get(System.getProperty("user.home"))
 
-    private val isMac: Boolean get() = System.getProperty("os.name").orEmpty().lowercase().contains("mac")
-
     /** `$XDG_CONFIG_HOME/quests`, or the macOS equivalent. */
     public fun configDir(): Path {
         val explicit = System.getenv("XDG_CONFIG_HOME")
         val base = when {
             !explicit.isNullOrBlank() -> Paths.get(explicit)
-            isMac -> home.resolve("Library").resolve("Application Support")
+            Os.isMac -> home.resolve("Library").resolve("Application Support")
             else -> home.resolve(".config")
         }
         return base.resolve(APP_DIR_NAME)
@@ -117,9 +116,26 @@ public object AppPaths {
         true
     }.getOrDefault(false)
 
-    public fun hostname(): String? = runCatching {
-        System.getenv("HOSTNAME")
-            ?: System.getenv("COMPUTERNAME")
-            ?: java.net.InetAddress.getLocalHost().hostName
+    /**
+     * What this computer calls itself, to name its log after on first run.
+     *
+     * Asked of the system and never of the network. `InetAddress.getLocalHost`
+     * looks the name up, which on a Mac is a multicast query: macOS answers
+     * with "Allow Quests to find devices on local networks?", from an app that
+     * promises to have no network code, and the launch waits out the query —
+     * half a minute, when nothing replies.
+     */
+    public fun hostname(): String? =
+        System.getenv("HOSTNAME").orNull()
+            ?: System.getenv("COMPUTERNAME").orNull()
+            ?: if (Os.isMac) macComputerName() else runCatching { Files.readString(Path.of("/etc/hostname")) }.getOrNull().orNull()
+
+    /** The name under System Settings → General → Sharing, as the system spells it for file names. */
+    private fun macComputerName(): String? = runCatching {
+        val scutil = ProcessBuilder("/usr/sbin/scutil", "--get", "LocalHostName").redirectErrorStream(true).start()
+        val name = scutil.inputStream.bufferedReader().use { it.readText() }
+        name.takeIf { scutil.waitFor() == 0 }.orNull()
     }.getOrNull()
+
+    private fun String?.orNull(): String? = this?.trim()?.ifEmpty { null }
 }
