@@ -25,6 +25,7 @@ plugins {
 }
 
 val questsVersion: String = (findProperty("quests.version") as String?) ?: "0.1.0"
+val onMac: Boolean = System.getProperty("os.name").startsWith("Mac")
 
 /**
  * The version macOS will accept.
@@ -110,8 +111,9 @@ kotlin.sourceSets.named("commonMain") {
 
 // The manual ships inside the app from the same Markdown that lives in docs/,
 // so the copy a user reads on F1 and the copy on GitHub can never drift apart.
+// The licence is what the installer shows.
 tasks.matching { it.name == "desktopProcessResources" }.configureEach {
-    (this as org.gradle.language.jvm.tasks.ProcessResources).from(rootProject.file("docs/MANUAL.md"))
+    (this as org.gradle.language.jvm.tasks.ProcessResources).from(rootProject.file("docs/MANUAL.md"), rootProject.file("LICENSE"))
 }
 
 compose.desktop {
@@ -137,7 +139,10 @@ compose.desktop {
             description = "A local-first gamified planner for real life."
             copyright = "Copyright (C) 2026 Quests contributors. Licensed under the GNU GPLv3."
             vendor = "Quests"
-            licenseFile.set(rootProject.file("LICENSE"))
+            // A Mac would ask to agree to it before opening the disk image. The
+            // GPL asks that of nobody who only uses a program, and there the
+            // installer has it to read.
+            if (!onMac) licenseFile.set(rootProject.file("LICENSE"))
 
             // Compose Desktop needs AWT/Swing (java.desktop); the rest cover
             // user preferences, the reminder scheduler and Unix-domain sockets.
@@ -337,10 +342,10 @@ interface Commands {
     val exec: ExecOperations
 }
 
-// What the plugin leaves undone in the Mac app: packaging/macos/README.md. Part
-// of building the app, so that whatever is made from it has it too: the .dmg,
-// and `runDistributable`.
-if (System.getProperty("os.name").startsWith("Mac")) {
+if (onMac) {
+    // What the plugin leaves undone in the app: packaging/macos/README.md. Part
+    // of building the app, so that whatever is made from it has it too: the
+    // .dmg, and `runDistributable`.
     tasks.withType<AbstractJPackageTask>().matching { it.targetFormat == TargetFormat.AppImage }.configureEach {
         val script = rootProject.file("packaging/macos/finish-app.sh")
         val app = destinationDir.dir(packageName.map { "$it.app" })
@@ -349,6 +354,34 @@ if (System.getProperty("os.name").startsWith("Mac")) {
         timeout.set(Duration.ofMinutes(10))
         doLast {
             commands.exec.exec { commandLine(script.path, app.get().asFile.path) }
+        }
+    }
+
+    // jpackage takes the look of a disk image from a folder, and the plugin gives
+    // it one of its own that nothing can be put in. So here it is called without
+    // the plugin, for what the plugin's own task would make.
+    tasks.withType<AbstractJPackageTask>().matching { it.targetFormat == TargetFormat.Dmg }.configureEach {
+        val look = rootProject.file("packaging/macos/dmg")
+        val icon = project.file("src/desktopMain/resources/icons/quests.icns")
+        val commands = objects.newInstance<Commands>()
+        inputs.dir(look)
+        inputs.file(icon)
+        actions = emptyList()
+        doLast {
+            val made = destinationDir.get().asFile
+            made.deleteRecursively()
+            commands.exec.exec {
+                commandLine(
+                    "${javaHome.get()}/bin/jpackage",
+                    "--type", "dmg",
+                    "--name", packageName.get(),
+                    "--app-version", packageVersion.get(),
+                    "--app-image", appImage.get().dir("${packageName.get()}.app").asFile.path,
+                    "--icon", icon.path,
+                    "--resource-dir", look.path,
+                    "--dest", made.path,
+                )
+            }
         }
     }
 }

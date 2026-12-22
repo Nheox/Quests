@@ -19,10 +19,12 @@ import cl.nheox.quests.platform.AppPaths
 import cl.nheox.quests.platform.DataFolder
 import cl.nheox.quests.platform.FolderSwitch
 import cl.nheox.quests.platform.LaunchPlan
+import cl.nheox.quests.platform.MacInstall
 import cl.nheox.quests.platform.MacIntegration
 import cl.nheox.quests.platform.SingleInstance
 import cl.nheox.quests.platform.SwitchOutcome
 import cl.nheox.quests.ui.Route
+import java.io.InputStream
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import javax.imageio.ImageIO
@@ -68,6 +70,9 @@ public fun main(args: Array<String>) {
         println(Cli.usage(AppPaths.storedVault()))
         return
     }
+
+    // From the disk image there is one thing to do, whatever was asked for.
+    if (Os.isMac) MacInstall.source(AppPaths.launcher())?.let(::runInstaller)
 
     val capturing = Cli.CAPTURE in args
     val instance = SingleInstance()
@@ -207,7 +212,9 @@ internal const val APP_ICON: String = "icons/quests-256.png"
  * plugin: it is one line, it needs no generated code, and the same files are
  * what the packages install as the app's icon.
  */
-internal fun bundledImage(name: String): ImageBitmap {
-    val stream = checkNotNull(Shell::class.java.getResourceAsStream("/$name")) { "missing bundled picture: $name" }
-    return stream.use { ImageIO.read(it).toComposeImageBitmap() }
-}
+internal fun bundledImage(name: String): ImageBitmap = bundled(name).use { ImageIO.read(it).toComposeImageBitmap() }
+
+internal fun bundledText(name: String): String = bundled(name).use { it.readBytes().decodeToString() }
+
+private fun bundled(name: String): InputStream =
+    checkNotNull(Shell::class.java.getResourceAsStream("/$name")) { "missing from the app: $name" }

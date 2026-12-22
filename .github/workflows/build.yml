@@ -238,18 +238,13 @@ jobs:
           fi
           echo "DMG=$1" >> "$GITHUB_ENV"
 
-      # jpackage attaches LICENSE to the image as a click-through agreement, and
-      # attaching such an image waits for someone to accept it. Converting it to
-      # a raw image first keeps every file and drops the agreement, which is how
-      # Homebrew mounts casks too.
       - name: Mount the disk image
         id: mount
         timeout-minutes: 5
         run: |
-          hdiutil convert -quiet -format UDTO -o "$RUNNER_TEMP/quests.cdr" "$DMG"
           mkdir -p "$RUNNER_TEMP/quests-dmg"
           hdiutil attach -nobrowse -readonly -noautoopen \
-            -mountpoint "$RUNNER_TEMP/quests-dmg" "$RUNNER_TEMP/quests.cdr"
+            -mountpoint "$RUNNER_TEMP/quests-dmg" "$DMG"
           app="$RUNNER_TEMP/quests-dmg/Quests.app"
           if [ ! -d "$app" ]; then
             echo "The disk image does not contain Quests.app. It contains:"
@@ -257,6 +252,19 @@ jobs:
             exit 1
           fi
           echo "APP=$app" >> "$GITHUB_ENV"
+
+      # The Finder lays the window out while jpackage waits. When it does not,
+      # jpackage makes a plain one and says nothing.
+      - name: Check the disk image looks as it should
+        run: |
+          image=$(dirname "$APP")
+          cmp packaging/macos/dmg/Quests-background.tiff "$image/.background/background.tiff"
+          cmp composeApp/src/desktopMain/resources/icons/quests.icns "$image/.VolumeIcon.icns"
+          ls -l "$image/Applications"
+          if ! LC_ALL=C grep -q background.tiff "$image/.DS_Store"; then
+            echo "The window has no background. See packaging/macos/dmg/Quests-dmg-setup.scpt."
+            exit 1
+          fi
 
       # The runtime inside the app is whichever JDK ran Gradle, and an Apple
       # silicon Mac runs an Intel one under Rosetta without complaint, so a

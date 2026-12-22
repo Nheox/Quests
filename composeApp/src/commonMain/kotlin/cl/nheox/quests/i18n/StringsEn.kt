@@ -845,6 +845,32 @@ public object StringsEn : Strings {
     override fun folderSwitchFailed(path: String): String =
         "Kept the current folder: this device's files could not be copied to $path."
 
+    // Installing on a Mac, from the disk image
+
+    override val installerTitle: String = "Install Quests"
+    override val installerBody: String = "Plan your week, and see what each day can hold."
+    override val installerAction: String = "Install"
+    override val installerReplace: String = "Update Quests"
+    override val installerReplaceBody: String =
+        "This replaces the Quests you have, and closes it first if it is open. Your quests stay where they are."
+    override val installerReplaceAction: String = "Update"
+    override fun installerFolder(own: Boolean): String = if (own) "the Applications folder in your home" else "your Applications folder"
+    override fun installerWhere(folder: String, megabytes: Int): String = "Takes $megabytes\u00A0MB in $folder"
+    override val installerInstalling: String = "Installing…"
+    override fun installerCopying(folder: String): String = "Copying into $folder…"
+    override val installerDone: String = "Quests is ready"
+    override fun installerDoneBody(folder: String): String = "It is in $folder."
+    override val installerOpen: String = "Open Quests"
+    override val installerAgain: String = "Try again"
+    override fun installerNoRoom(needed: Int, free: Int): String =
+        "There is not enough room. Quests needs $needed\u00A0MB, and $free\u00A0MB are free."
+    override fun installerCannotWrite(folder: String): String = "macOS didn't let Quests into $folder. You can drag it there yourself."
+    override val installerShowInFinder: String = "Show in Finder"
+    override val installerStillOpen: String = "The Quests you have is still open. Quit it, then try again."
+    override fun installerVersion(version: String): String = "Version $version · Free software"
+    override val installerLicence: String = "Licence"
+    override val installerBack: String = "Back"
+
     // The tray
 
     override fun trayToday(done: Int, total: Int): String = if (total == 0) "Today: nothing due" else "Today: $done of $total done"

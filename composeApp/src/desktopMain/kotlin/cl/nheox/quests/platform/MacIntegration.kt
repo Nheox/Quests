@@ -22,10 +22,10 @@ public object MacIntegration {
      * particular thread for these, so each should only record the request.
      */
     public class Handlers(
-        public val reopen: () -> Unit,
-        public val about: () -> Unit,
-        public val settings: () -> Unit,
         public val quit: () -> Unit,
+        public val reopen: (() -> Unit)? = null,
+        public val about: (() -> Unit)? = null,
+        public val settings: (() -> Unit)? = null,
     )
 
     /** The height of a Mac window's title bar, in points. */
@@ -64,11 +64,11 @@ public object MacIntegration {
      * something can bring it back.
      */
     public fun install(handlers: Handlers): Boolean {
-        val reopens = onDesktop(Desktop.Action.APP_EVENT_REOPENED) {
-            addAppEventListener(AppReopenedListener { handlers.reopen() })
-        }
-        onDesktop(Desktop.Action.APP_ABOUT) { setAboutHandler { handlers.about() } }
-        onDesktop(Desktop.Action.APP_PREFERENCES) { setPreferencesHandler { handlers.settings() } }
+        val reopens = handlers.reopen?.let { reopen ->
+            onDesktop(Desktop.Action.APP_EVENT_REOPENED) { addAppEventListener(AppReopenedListener { reopen() }) }
+        } ?: false
+        handlers.about?.let { about -> onDesktop(Desktop.Action.APP_ABOUT) { setAboutHandler { about() } } }
+        handlers.settings?.let { settings -> onDesktop(Desktop.Action.APP_PREFERENCES) { setPreferencesHandler { settings() } } }
         // Cmd-Q, the Dock's Quit and logging out all arrive here. The answer to
         // macOS is held back until the windows have closed properly — see
         // [finishQuit] — rather than given now: agreeing at once exits the JVM

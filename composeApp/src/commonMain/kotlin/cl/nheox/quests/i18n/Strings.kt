@@ -767,6 +767,34 @@ public interface Strings {
     public fun folderSwitchConflict(file: String): String
     public fun folderSwitchFailed(path: String): String
 
+    // Installing on a Mac, from the disk image
+
+    public val installerTitle: String
+    public val installerBody: String
+    public val installerAction: String
+
+    /** Where there is a Quests already. */
+    public val installerReplace: String
+    public val installerReplaceBody: String
+    public val installerReplaceAction: String
+
+    /** The folder it goes to. [own] is the one in the person's home, for an account that may not change the shared one. */
+    public fun installerFolder(own: Boolean): String
+    public fun installerWhere(folder: String, megabytes: Int): String
+    public val installerInstalling: String
+    public fun installerCopying(folder: String): String
+    public val installerDone: String
+    public fun installerDoneBody(folder: String): String
+    public val installerOpen: String
+    public val installerAgain: String
+    public fun installerNoRoom(needed: Int, free: Int): String
+    public fun installerCannotWrite(folder: String): String
+    public val installerShowInFinder: String
+    public val installerStillOpen: String
+    public fun installerVersion(version: String): String
+    public val installerLicence: String
+    public val installerBack: String
+
     // The tray
 
     public fun trayToday(done: Int, total: Int): String
