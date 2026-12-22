@@ -4,26 +4,60 @@
 ./gradlew packageDmg
 ```
 
-Produces an unsigned `.dmg` in
-`composeApp/build/compose/binaries/main/dmg/`. Must be run on macOS —
-`jpackage` cannot cross-build a `.dmg`. A Quests window opens and closes by
-itself while it builds; [What is added after jpackage](#what-is-added-after-jpackage)
-says why.
+Makes a `.dmg` in `composeApp/build/compose/binaries/main/dmg/`. Must be run on
+macOS, since `jpackage` cannot make one anywhere else. A Quests window opens and
+closes by itself while it builds, for [a reason](#what-is-added-after-jpackage),
+and so does the disk image, while the Finder lays out its window. macOS may ask
+once whether Terminal may control the Finder.
 
-An unsigned build will be blocked by Gatekeeper: "Apple could not verify
-“Quests” is free of malware". Until signing is set up, a user has to allow it
-once — open it, close the warning, then *System Settings → Privacy & Security →
-Open Anyway* (right-click → Open no longer works since macOS 15) — or clear the
-quarantine attribute:
+## The installer
+
+Opened from the disk image, Quests is its own installer
+([`InstallerWindow.kt`](../../composeApp/src/desktopMain/kotlin/cl/nheox/quests/InstallerWindow.kt)).
+One button copies it into `/Applications`, or into the Applications folder of the
+person's home where the account may not change the shared one. Then it opens the
+copy and puts the disk image away.
+
+An older Quests is closed and replaced. The new one is copied beside it first and
+only then takes its place, so stopping in the middle, or a full disk, leaves the
+old one as it was. The data folder has nothing to do with any of it.
+
+Dragging the app onto Applications in the image's window does the same.
+
+## Installing without a signature
+
+macOS stops an app that came through a browser unless its author pays Apple for a
+developer account, signs it and has it checked. Quests has no such account yet, so
+a `.dmg` downloaded with a browser gives "Apple could not verify “Quests” is free
+of malware", and opens only after *System Settings → Privacy & Security → Open
+Anyway*. That is not an acceptable thing to ask of anyone.
+
+[`install.sh`](install.sh) installs it without any of that:
 
 ```sh
-xattr -dr com.apple.quarantine /Applications/Quests.app
+curl -fsSL https://github.com/Nheox/Quests/releases/latest/download/install.sh | bash
 ```
 
-That is not an acceptable thing to ask of anyone, which is why
+macOS checks the apps that are marked as downloaded. Browsers put that mark on
+what they save, and `curl` does not, as nothing does on an app you build yourself.
+So Quests opens like any other app, and nothing about the Mac's protection is
+changed, for this app or for the next. The script picks the image for this kind of
+Mac, compares it with the checksum in the release and opens the installer in it.
+
 [SPEC.md §1](../../docs/SPEC.md#1-decisions-settled) commits to a signed,
-notarised `.dmg`. It is **not yet configured**: it needs an Apple Developer
-account, which costs money and is the author's call to make.
+notarised `.dmg`, which would open from a browser too. It is **not yet
+configured**: the account costs money and is the author's call to make.
+
+## What the disk image looks like
+
+[`dmg/`](dmg) holds what `jpackage` would otherwise take from its own templates:
+the picture behind the icons, and the script that has the Finder lay out the
+window. `render.py` makes the picture from `background.svg`; run it after changing
+that one, and move the icons in the script and the drawing together.
+
+The Finder writes the names under the icons in black or in white, by the Mac's
+appearance, and a picture cannot follow that. They stand on a grey that both can
+be read on.
 
 ## What is added after jpackage
 

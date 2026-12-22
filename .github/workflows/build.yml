@@ -5,6 +5,10 @@ on:
     branches: ['**']
   pull_request:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Tag to publish the packages under, such as v0.1.0 or v0.1.0-preview.2. Without one they are only built.
+        required: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -344,3 +348,46 @@ jobs:
           name: quests-dmg-${{ matrix.arch }}
           path: dist/
           if-no-files-found: error
+
+  # Publishes what this run has built and tried, when it is started by hand with
+  # a tag: Actions, Build, Run workflow.
+  release:
+    name: Release
+    if: inputs.release != ''
+    needs: [package-linux, package-macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: quests-*
+          path: files
+          merge-multiple: true
+
+      - name: Gather the files
+        env:
+          TAG: ${{ inputs.release }}
+        run: |
+          cd files
+          sha256sum -c ./*.sha256
+          cat ./*.sha256 > SHA256SUMS
+          rm ./*.sha256
+          # The release's own copy fetches this release, not the latest one.
+          sed "s#releases/latest/download#releases/download/$TAG#" ../packaging/macos/install.sh > install.sh
+          ls -l
+          cat SHA256SUMS
+
+      - name: Publish them
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release }}
+        run: |
+          sed "s#TAG#$TAG#g" packaging/release.md > "$RUNNER_TEMP/notes.md"
+          # A tag with more after the number, like v0.1.0-preview.2, is a preview.
+          case "$TAG" in *-*) kind=(--prerelease) ;; *) kind=() ;; esac
+          gh release create "$TAG" files/* --target "$GITHUB_SHA" --title "Quests ${TAG#v}" \
+            --notes-file "$RUNNER_TEMP/notes.md" "${kind[@]}"

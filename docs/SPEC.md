@@ -957,9 +957,13 @@ Improvements worth making from the start:
   and the distribution package handle updates; GitHub Releases has an RSS feed
   for everyone else.
 - **macOS signing is a real cost.** Notarisation requires a paid Apple Developer
-  account. If that is not in place for v1, ship the `.dmg` unsigned with
-  documented first-run instructions, and treat signing as a later improvement —
-  but say so in the README rather than letting users meet Gatekeeper unwarned.
+  account. While that is not in place the `.dmg` ships unsigned, and what the
+  README gives first is a line for Terminal that installs it without meeting
+  Gatekeeper ([how](../packaging/macos/README.md#installing-without-a-signature)).
+  Nobody is asked to change a security setting.
+- **One button installs it on a Mac.** Opened from the disk image, the app is its
+  own installer. It never leaves a half-copied app behind, and touches nothing
+  but the app.
 
 ### 8.6 Known risk: global hotkeys on Linux — and how it is solved
 

@@ -41,8 +41,11 @@ composeApp/src/
     Session.kt   an opened data folder, and what runs beside the windows
     Shell.kt     which windows are wanted; AppWindows.kt has them all, the
                  menu bar and the tray
+    InstallerWindow.kt   what a Mac shows when Quests is opened from its disk
+                 image, instead of all that
     platform/    paths, single instance, reminder scheduler, login item, folder
-                 chooser, window memory, the Mac menu bar, GNOME keybinding
+                 chooser, window memory, the Mac menu bar, installing on a Mac,
+                 GNOME keybinding
   commonTest/    what needs no window: balance, planner, HLC, replay
                  determinism, quick-add, compaction, export, store, commands
   desktopTest/   what does: the keyboard, the Mac menu bar, folders, windows; and
@@ -189,7 +192,7 @@ operations, undo, reward points, rewards with escalating cost, inventory, stats,
 radar and trend charts, the fear log, the suggester, compaction, the shop and its
 consumables, the tray menu, the Mac menu bar, the manual panel, window memory and
 Open at login; and from M6, `.deb` and `.dmg` packaging for both processors, with
-stored classes on macOS. The interface is English only; Spanish shipped in 0.4
+stored classes and an installer on macOS. The interface is English only; Spanish shipped in 0.4
 and was dropped.
 
 Not built:
