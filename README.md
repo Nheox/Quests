@@ -59,19 +59,30 @@ lives in [`packaging/flatpak`](packaging/flatpak).
 
 ### macOS
 
-Quests is built for Apple silicon and for Intel separately, and each Mac wants its
-own: `arm64` in the name of a download is for Apple silicon (M1 and later),
-`x86_64` for Intel. *Apple menu → About This Mac* says which yours has. Keep the
-app in `/Applications`: it starts faster from there.
+Paste this line into Terminal:
+
+```sh
+curl -fsSL https://github.com/Nheox/Quests/releases/download/v0.1.0-preview.2/install.sh | bash
+```
+
+It fetches Quests for your kind of Mac, Apple silicon or Intel, and opens the
+installer:
+
+<img src="docs/installer.png" width="560" alt="The installer: the Q of the icon, and one button that says Install">
+
+The same line updates a Quests you have. Each version on the
+[releases page](https://github.com/Nheox/Quests/releases) has its own.
+
+No security setting is changed, and none has to be. A `.dmg` that you fetch with a
+browser instead is stopped by macOS the first time, because Quests is not signed
+with a paid Apple account yet: [`packaging/macos`](packaging/macos#installing-without-a-signature)
+says what that means.
 
 To build it yourself, on the kind of Mac it is for:
 
 ```sh
 ./gradlew packageDmg
 ```
-
-Signing and notarisation are not yet configured, so macOS asks before it opens the
-app the first time; see [`packaging/macos`](packaging/macos).
 
 ### From source
 
