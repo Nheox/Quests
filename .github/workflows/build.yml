@@ -392,8 +392,8 @@ jobs:
           gh release create "$TAG" files/* --target "$GITHUB_SHA" --title "Quests ${TAG#v}" \
             --notes-file "$RUNNER_TEMP/notes.md" "${kind[@]}"
 
-  # The line for Terminal, on Macs that have never seen Quests. It ends with the
-  # installer open, which is as far as anyone gets without pressing its button.
+  # The line for Terminal, on Macs that have never seen Quests, up to where the
+  # installed app is open and the disk image is put away.
   try-release:
     name: Try the release (${{ matrix.runner }})
     needs: release
@@ -404,14 +404,26 @@ jobs:
       matrix:
         runner: [macos-15, macos-15-intel]
     steps:
-      - name: Fetch it and open its installer
+      - name: Fetch it, install it and open it
         env:
           TAG: ${{ inputs.release }}
         run: |
+          within() { # <seconds> <command>: tries it until it works
+            local n
+            for n in $(seq "$1"); do "${@:2}" && return; sleep 1; done
+            echo "Waited $1 seconds for: ${*:2}"
+            return 1
+          }
+          app=Quests.app/Contents/MacOS/Quests
           curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/install.sh" | bash
-          for _ in $(seq 30); do
-            pgrep -fl /Quests/Quests.app/Contents/MacOS/Quests && exit 0
-            sleep 1
-          done
-          echo "The installer did not open."
-          exit 1
+          within 30 pgrep -fl "/Quests/$app"
+          # Return is Install, and then Open Quests.
+          installed() {
+            pgrep -fl "^/Applications/$app" && return
+            osascript -e 'tell application "System Events" to key code 36'
+            sleep 2
+            return 1
+          }
+          within 30 installed
+          put_away() { ! mount | grep "/Quests ("; }
+          within 60 put_away
